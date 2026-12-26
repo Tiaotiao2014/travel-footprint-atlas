@@ -124,7 +124,7 @@ interface Xiaoqu {
 - **引擎**：MapLibre GL JS v6（独立模块 Worker，通过 `setWorkerUrl(workerUrl)` 显式指定，避免打包器改写 `import.meta.url`）。
 - **底图**：默认 OpenFreeMap `positron`，可在设置里切换 `liberty` / `bright` / `paper`（纸面离线）或失败回退；样式 JSON 7 秒超时即回退内置纯色纸面——此时边界、着色、交互全部照常，仅缺底图文字。切换底图通过 `setStyle` 后重装足迹图层并回填状态，足迹不丢失。
 - **投影**：世界视图 / 境外国家视图用 `globe` 球体；进入中国后切 `mercator` 以换取边界清晰度与稳定的 `fitBounds`。
-- **四个 GeoJSON source + 八个图层**：
+- **主要 source 与图层**：
 
 | source | 数据 | 何时可见（`layerMode`） |
 | --- | --- | --- |
@@ -132,6 +132,11 @@ interface Xiaoqu {
 | `cnprov` | 中国 34 省级面（含九段线等无 `k` 附属要素，仅描线） | `prov`：中国总览，或下级边界文件缺失时（如台湾）兜底 |
 | `pref` | 当前省级下级（地市；直辖市为区县） | `pref`：进入某省 / 直辖市 |
 | `county` | 当前地市下级（区县） | `county`：进入某地市或区县 |
+| `terrain-dem` | AWS Terrain Tiles（terrarium，0–12 级） | 非纸面且在线时安装；`terrain-hillshade` 插在底图首个 symbol 层之前，不压底图文字 |
+| `rivers` / `lakes` | Natural Earth 50m 主要河流（254 条）/ 湖泊（360 个） | 全部视图常显；线宽随缩放 0.35→2.4 |
+| `pois` | 72 处地标 / 名胜（本地 `pois.json`） | 三级缩放：tier0 世界级 1.3+、tier1 国家级 2.8+、tier2 地方级 5.2+ |
+| `labels` | 已点亮省 / 市 / 区县注记点（React 按 `lit` + `centers.json` 生成） | 省 3.2+（粗体 11.5→14.5px）、市 5.2+、县 7.6+ |
+| `world`（附加层） | 同 `world` source | `china-border-line`：中国视图下加粗国界描边 |
 
 **同一时刻只显示最细一层填充**，其余层只保留外轮廓线；切换靠 `setLayoutProperty('visibility')`，不使用叠色，避免半透明叠加失真。
 
@@ -160,6 +165,30 @@ interface Xiaoqu {
 
 ---
 
+### 4.1 地图细节层、注记与制图控件
+
+**细节层（全部叠加在「足迹填充层」之下或之上，不改变既有范围与风格）**
+
+- **道路 / 街巷**：沿用底图矢量层（OpenFreeMap positron 等样式自带 8 个水系 / 道路类图层），不重复打包；切换底图（liberty / bright）时道路层级自动更丰富。
+- **水系**：Natural Earth 50m 河流（scalerank ≤ 5，254 条）与湖泊（scalerank ≤ 4，360 个），坐标两位小数去重简化，打包 `geo/water.json`（约 0.5 MB）；河流线 `#6a93a6` 0.62 不透明、随缩放加粗，湖泊填充 `#b9d5e0` 0.78 + 细描边。
+- **地形地貌**：AWS Terrain Tiles（terrarium）作为 `raster-dem`，`hillshade` 层 `exaggeration 0.3`、暖色阴影 / 高光（`#6d5b43 / #fdf8ec`）；仅在非 `paper` 且在线时安装，纸面 / 离线自动跳过。放置于底图首个符号层之前，保证底图文字在最上层。
+- **区域边界**：省 / 市 / 县三级边界沿用原有 `cnprov / pref / county` 线层（抽稀后为面数据同源）；新增 `china-border-line` 由中国要素国界加粗描边（0.9→2.2px），中国视图常显，世界视图隐藏。
+- **地标 / 兴趣点**：`pois.json` 72 条（WGS-84 近似坐标），三类配色 —— 人文地标 `#9a4a2c`、自然名胜 `#2f6b5e`、历史古迹 `#8a672c`，圆点纸色描边 + 径向文字标签（`text-variable-anchor` + `text-radial-offset 0.85`，随碰撞自动改放上下左右）。三级缩放：tier0（14 个世界级图标，1.3 起）/ tier1（35 个国家级，2.8 起）/ tier2（23 个地方级，5.2 起）；`symbol-sort-key = tier`，低层级优先占位。圆点半径 1.9→4.6px。
+- **地点名称（主干 + 补强）**：底图自带地点文字不重复造；额外为**已点亮**省 / 市 / 区县生成注记点（`centers.json` 3,237 个中心点），三级字号与优先级：省（Noto Sans Bold 11.5→14.5px，3.2 级起）、市（10.5→12.5px，5.2 级起）、县（10→11.5px，7.6 级起）。因注记点都落在朱砂填充面上，文字用米白 `#fff7ea / #fff4e2 / #fff1dc` + 深朱砂描边 `#7a2318` 1.25px，保证红底高对比；全部启用 `text-optional`、`text-padding 2`、`text-max-width 8`，与底图标注及彼此碰撞时自动让位（MapLibre 全局 symbol 碰撞索引）。
+- **注记排布与避让**：层级顺序 symbol-sort-key（省 1 < 市 2 < 县 3）与 POI（tier）统一参与碰撞；POI 标签径向锚点可四向换位；`labels` 源仅包含点亮节点，避免与底图既有注记重复叠加；`paper` 回退样式补 `glyphs` 地址，使离线底图（在线字形时）仍可渲染注记。
+
+**制图控件**
+
+- **比例尺**：MapLibre `ScaleControl`（公制，maxWidth 110）置于左下，纸面胶囊样式，随缩放显示 5 km / 500 km / 2000 km 等。
+- **指北针**：右上控件组新增圆形指北针（红线北针 + 描边南针），`dragRotate: true` 允许右键拖动旋转；`rotate` 事件实时驱动 `bearing` 与 SVG `rotate(-bearing)`；标题与 `aria-label` 显示当前朝向；点击 `easeTo({bearing:0,pitch:0})` 回正北；所有层级跳转的 `fitBounds / easeTo` 带 `bearing: 0`，导航后自动回正。
+- **图例**：左上两行纸面图例 —— 已到访 / 未到访、三类 POI 圆点、水系线、地形晕渲斜纹；第二行来源注记（底图 OpenFreeMap · 水系 / 国界 Natural Earth · 地形 AWS Terrain · 边界 DataV.GeoAtlas）。≤1380px 隐藏来源行、只留符号行。
+- **归因**：水系 / 地形 source 自带 attribution，MapLibre 紧凑归因条自动合并展示。
+
+**性能与降级**
+
+- 细节层全部复用 `installOverlays`（底图切换 / 自动刷新时随样式重建；`setStyleEpoch` 触发 `labels` 回填）；地形安装包 try/catch，离线或样式不支持时静默跳过；`labels` 数据量 = 点亮节点数（演示数据 60+），无全量 62 万村注记压力。
+- 离线场景：底图 / 地形 / 字形请求失败仅缺对应视觉，其余（水系本地、POI 本地、边界、交互）不受影响。
+
 ## 5. 数据管线
 
 ```
@@ -182,9 +211,12 @@ npm run prepare-data   →  scripts/prepare-data.mjs  →  public/data/   (36 MB
 | `geo/prefectures/{省6位}.json` | 33 个省级下级边界 | 2.9 MB |
 | `geo/counties/{市6位}.json` | 329 个地市下级边界（区县） | 12 MB |
 | `search-index.json` | 4,001 条检索条目：国家 / 省 / 市 / 区县，含全拼 + 首字母 + 权重 | 364 KB |
+| `regions/centers.json` | 3,237 个注记中心点（省 34 / 地市 333 / 区县 2,870，WGS-84），供已点亮区域注记 | 80 KB |
+| `geo/water.json` | Natural Earth 50m 主要河流 254 条 + 湖泊 360 个（简化属性与坐标） | 537 KB |
+| `pois.json` | 72 处地标 / 名胜（name / cat / lng / lat / tier；tier 0–2），人工整理 | 8 KB |
 | `world/countries.json` | 247 国：ISO3、数字码、中英文名、大洲、旗帜 | 28 KB |
 
-**分片加载**：启动只取 `meta`、`provinces`、`world`、两份静态边界、`search-index`（合计 < 1.3 MB 未压缩）；进入某层级才拉 `cities/{p}.json` 或 `chunks/{key}.json` 与对应边界（几十至几百 KB）。所有加载经模块级 Promise 缓存去重，并即时写入内存名册（key → 名称 / 所属路径 / 完整路径），供卡片、面包屑、盖章使用。
+**分片加载**：启动只取 `meta`、`provinces`、`world`、两份静态边界、`search-index`、`centers`、`water`、`pois`（合计约 2.3 MB 未压缩）；进入某层级才拉 `cities/{p}.json` 或 `chunks/{key}.json` 与对应边界（几十至几百 KB）。所有加载经模块级 Promise 缓存去重，并即时写入内存名册（key → 名称 / 所属路径 / 完整路径），供卡片、面包屑、盖章使用。
 
 **搜索排序**：匹配分（完全相等 < 前缀 < 拼音词前缀 < 前缀 / 汉字包含 < 拼音串包含）→ 权重（省级 5；直辖市/省会/计划单列/苏州/东莞 3；其他地市 2；其余区县 1；国家 2）→ 层级 → 名称长度。权重解决「`xihu` 同时命中本溪溪湖区与杭州西湖区」的问题。当前已加载分片的街道 / 村会并入本地检索（只做汉字匹配）。
 
@@ -271,7 +303,7 @@ npm run prepare-data   →  scripts/prepare-data.mjs  →  public/data/   (36 MB
 
 ## 9. 已知限制
 
-1. **底图需联网**：OpenFreeMap 瓦片与样式为在线资源；离线时回退纯色纸面，边界与盖章仍可用。离线瓦片包未纳入本版本。
+1. **底图与地形需联网**：OpenFreeMap 瓦片 / 样式与 AWS 地形 DEM 为在线资源；离线时回退纯色纸面并跳过地形晕渲，边界、水系、地标、盖章仍可用；离线时网络字体不可得，地图注记文字自动缺省。离线瓦片包未纳入本版本。
 2. **境外仅到国家级**：不提供境外下级区划；所选国家仅高亮轮廓与盖章。
 3. **乡镇 / 村 / 小区无坐标**：不参与「最北/最南/最东/最西」类空间极值（本版亦未实现该统计）；地图定位到所属区县。
 4. **小区仅本地自录**：全国无公开小区名录可打包，故不含任何预置小区；换设备 / 多人共享需靠导出导入 JSON。同一村下可同名录入，暂无查重与排序自定义。

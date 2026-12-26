@@ -628,6 +628,86 @@ writeJSON(path.join(OUT, 'search-index.json'), searchIndex);
 console.log(`  索引条目 ${searchIndex.length}`);
 
 /* ------------------------------------------------------------------ */
+/* 8.5 地图细节：注记中心点 + 水系（Natural Earth 50m）                    */
+/* ------------------------------------------------------------------ */
+console.log('· 生成地图细节数据（中心点 / 水系）…');
+
+// 注记中心点：省 / 地市 / 区县（来自 DataV 中心点，已转 WGS-84），供地图注记层使用
+const centers = {};
+for (const [ad, c] of centerByAdcode) {
+  if (!/^\d{6}$/.test(ad)) continue;
+  if (ad.endsWith('0000')) centers['p:' + ad.slice(0, 2)] = c;
+  else if (ad.endsWith('00')) centers['m:' + ad.slice(0, 4)] = c;
+  else centers['a:' + ad] = c;
+}
+writeJSON(path.join(OUT, 'regions', 'centers.json'), centers);
+console.log(`  注记中心点 ${Object.keys(centers).length}`);
+
+// 水系：Natural Earth 50m 河流 / 湖泊，保留主干、简化坐标、压缩属性
+const neDir = path.join(DATAV_CACHE, 'ne');
+async function ensureNe(file) {
+  const p = path.join(neDir, file);
+  if (fs.existsSync(p)) return readJSON(p);
+  console.log('  ↓ Natural Earth', file);
+  const text = await fetchText('https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@master/geojson/' + file);
+  if (!text) throw new Error('Natural Earth download failed: ' + file);
+  fs.mkdirSync(neDir, { recursive: true });
+  fs.writeFileSync(p, text);
+  return JSON.parse(text);
+}
+const r2 = (n) => Math.round(n * 100) / 100;
+const dedupePts = (pts) => {
+  const out = [];
+  for (const c of pts) {
+    const x = r2(c[0]);
+    const y = r2(c[1]);
+    const last = out[out.length - 1];
+    if (!last || last[0] !== x || last[1] !== y) out.push([x, y]);
+  }
+  return out;
+};
+const neRivers = await ensureNe('ne_50m_rivers_lake_centerlines.geojson');
+const neLakes = await ensureNe('ne_50m_lakes.geojson');
+
+const riverFeatures = [];
+for (const f of neRivers.features) {
+  const rank = Number(f.properties?.scalerank ?? 9);
+  if (rank > 5) continue; // 大江大河 + 主要支流
+  const g = f.geometry;
+  if (!g) continue;
+  if (g.type === 'LineString') {
+    const coords = dedupePts(g.coordinates);
+    if (coords.length < 2) continue;
+    riverFeatures.push({ type: 'Feature', properties: { n: f.properties?.name || '', r: rank }, geometry: { type: 'LineString', coordinates: coords } });
+  } else if (g.type === 'MultiLineString') {
+    const lines = g.coordinates.map(dedupePts).filter((c) => c.length >= 2);
+    if (!lines.length) continue;
+    riverFeatures.push({ type: 'Feature', properties: { n: f.properties?.name || '', r: rank }, geometry: { type: 'MultiLineString', coordinates: lines } });
+  }
+}
+const lakeFeatures = [];
+for (const f of neLakes.features) {
+  const rank = Number(f.properties?.scalerank ?? 9);
+  if (rank > 4) continue; // 主要湖泊
+  const g = f.geometry;
+  if (!g) continue;
+  if (g.type === 'Polygon') {
+    const rings = g.coordinates.map((ring) => dedupePts(ring)).filter((r) => r.length >= 4);
+    if (!rings.length) continue;
+    lakeFeatures.push({ type: 'Feature', properties: { n: f.properties?.name || '', r: rank }, geometry: { type: 'Polygon', coordinates: rings } });
+  } else if (g.type === 'MultiPolygon') {
+    const polys = g.coordinates.map((poly) => poly.map(dedupePts).filter((r) => r.length >= 4)).filter((p) => p.length);
+    if (!polys.length) continue;
+    lakeFeatures.push({ type: 'Feature', properties: { n: f.properties?.name || '', r: rank }, geometry: { type: 'MultiPolygon', coordinates: polys } });
+  }
+}
+writeJSON(path.join(OUT, 'geo', 'water.json'), {
+  rivers: { type: 'FeatureCollection', features: riverFeatures },
+  lakes: { type: 'FeatureCollection', features: lakeFeatures },
+});
+console.log(`  水系：河流 ${riverFeatures.length} 条 · 湖泊 ${lakeFeatures.length} 个`);
+
+/* ------------------------------------------------------------------ */
 /* 9. meta                                                              */
 /* ------------------------------------------------------------------ */
 writeJSON(path.join(OUT, 'meta.json'), {
@@ -637,6 +717,9 @@ writeJSON(path.join(OUT, 'meta.json'), {
     divisions: 'china-division@2.7.0 (国家统计局 2023 统计用区划代码)',
     boundaries: 'DataV.GeoAtlas (GCJ-02 → WGS-84, simplified)',
     world: 'world-atlas 110m (Natural Earth) + world-countries',
+    water: 'Natural Earth 50m rivers / lakes (jsDelivr, simplified)',
+    pois: 'public/data/pois.json — 72 处地标 / 名胜（人工整理，WGS-84 近似坐标）',
+    terrain: 'AWS Terrain Tiles (terrarium) — 运行时在线加载，纸面 / 离线模式跳过',
   },
   totals: statsTotals,
   special: {

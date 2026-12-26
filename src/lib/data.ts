@@ -85,6 +85,26 @@ export interface SearchEntry {
   w?: number;
 }
 
+export interface CentersMap {
+  [key: string]: [number, number];
+}
+
+export interface WaterData {
+  rivers: FeatureCollection;
+  lakes: FeatureCollection;
+}
+
+export type PoiCat = 'landmark' | 'nature' | 'heritage';
+
+export interface Poi {
+  name: string;
+  cat: PoiCat;
+  lng: number;
+  lat: number;
+  /** 0 = 世界级图标（世界视图即显示），1 = 国家级（中国视图起），2 = 地方级（更近层级） */
+  tier: 0 | 1 | 2;
+}
+
 export interface Visit {
   key: string;
   name: string;
@@ -240,6 +260,12 @@ export const loadChunk = (key: string): Promise<Chunk> =>
     registerChunk(chunk);
     return chunk;
   });
+
+export const loadCenters = (): Promise<CentersMap> => getJson<CentersMap>('regions/centers.json');
+
+export const loadWater = (): Promise<WaterData> => getJson<WaterData>('geo/water.json');
+
+export const loadPois = (): Promise<Poi[]> => getJson<Poi[]>('pois.json');
 
 /** 省级下级边界（地市，或直辖市的区县）；无数据返回 null */
 export const loadPrefGeo = (file: string): Promise<FeatureCollection | null> =>

@@ -2936,3 +2936,227 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   margin-top: 12px;
   padding-top: 11px;
 }
+
+/* ==========================================================================
+   地图细节层：指北针 / 比例尺 / 图例扩展
+   ========================================================================== */
+
+.compass-btn {
+  color: var(--ink);
+}
+
+.compass-btn svg {
+  display: block;
+  transition: transform 0.1s linear;
+}
+
+.compass-btn:hover {
+  color: var(--seal-deep);
+}
+
+.maplibregl-ctrl-bottom-left {
+  z-index: 6;
+  margin: 0 0 14px 18px;
+}
+
+.maplibregl-ctrl-bottom-left .maplibregl-ctrl {
+  margin: 0;
+}
+
+.maplibregl-ctrl-scale {
+  padding: 2px 6px !important;
+  font-family: var(--latin) !important;
+  font-size: 11px !important;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: 0.04em;
+  color: var(--ink-2) !important;
+  background: rgba(250, 245, 234, 0.9) !important;
+  border: 1px solid var(--line-strong) !important;
+  border-top: 0 !important;
+  border-radius: 0 0 2px 2px;
+  box-shadow: 0 4px 12px rgba(40, 28, 12, 0.1);
+}
+
+.map-legend {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 7px 12px;
+}
+
+.legend-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.legend-row > span {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.map-legend .legend-credit {
+  padding-left: 0;
+  border-left: 0;
+  font-size: 10px;
+  line-height: 1.5;
+  opacity: 0.92;
+}
+
+.sw-landmark,
+.sw-nature,
+.sw-heritage {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border-width: 1px;
+}
+
+.sw-landmark {
+  background: #9a4a2c;
+  border-color: #7c3a22;
+}
+
+.sw-nature {
+  background: #2f6b5e;
+  border-color: #25544a;
+}
+
+.sw-heritage {
+  background: #8a672c;
+  border-color: #6e5122;
+}
+
+.sw-river {
+  height: 10px;
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(180deg, transparent 36%, #6a93a6 36%, #6a93a6 64%, transparent 64%);
+}
+
+.sw-relief {
+  background: repeating-linear-gradient(135deg, #cdbda0 0 2px, transparent 2px 4px);
+  border-color: rgba(33, 29, 23, 0.22);
+}
+
+@media (max-width: 1180px) {
+  .maplibregl-ctrl-bottom-left {
+    margin-left: 14px;
+    margin-bottom: 10px;
+  }
+}
+
+/* ==========================================================================
+   地图细节层：指北针 / 比例尺 / 图例扩展
+   ========================================================================== */
+
+.compass-btn {
+  color: var(--ink);
+}
+
+.compass-btn svg {
+  display: block;
+  transition: transform 0.1s linear;
+}
+
+.compass-btn:hover {
+  color: var(--seal-deep);
+}
+
+.maplibregl-ctrl-bottom-left {
+  z-index: 6;
+  margin: 0 0 14px 18px;
+}
+
+.maplibregl-ctrl-bottom-left .maplibregl-ctrl {
+  margin: 0;
+}
+
+.maplibregl-ctrl-scale {
+  padding: 2px 6px !important;
+  font-family: var(--latin) !important;
+  font-size: 11px !important;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: 0.04em;
+  color: var(--ink-2) !important;
+  background: rgba(250, 245, 234, 0.9) !important;
+  border: 1px solid var(--line-strong) !important;
+  border-top: 0 !important;
+  border-radius: 0 0 2px 2px;
+  box-shadow: 0 4px 12px rgba(40, 28, 12, 0.1);
+}
+
+.map-legend {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 7px 12px;
+}
+
+.legend-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.legend-row > span {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.map-legend .legend-credit {
+  padding-left: 0;
+  border-left: 0;
+  font-size: 10px;
+  line-height: 1.5;
+  opacity: 0.92;
+}
+
+.sw-landmark,
+.sw-nature,
+.sw-heritage {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border-width: 1px;
+}
+
+.sw-landmark {
+  background: #9a4a2c;
+  border-color: #7c3a22;
+}
+
+.sw-nature {
+  background: #2f6b5e;
+  border-color: #25544a;
+}
+
+.sw-heritage {
+  background: #8a672c;
+  border-color: #6e5122;
+}
+
+.sw-river {
+  height: 10px;
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(180deg, transparent 36%, #6a93a6 36%, #6a93a6 64%, transparent 64%);
+}
+
+.sw-relief {
+  background: repeating-linear-gradient(135deg, #cdbda0 0 2px, transparent 2px 4px);
+  border-color: rgba(33, 29, 23, 0.22);
+}
+
+@media (max-width: 1180px) {
+  .maplibregl-ctrl-bottom-left {
+    margin-left: 14px;
+    margin-bottom: 10px;
+  }
+}
