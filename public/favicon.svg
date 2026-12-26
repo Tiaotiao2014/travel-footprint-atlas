@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="10" fill="#F3ECDF"/>
+  <rect x="9" y="9" width="46" height="46" rx="5" fill="#C0392A"/>
+  <rect x="13" y="13" width="38" height="38" rx="2.5" fill="none" stroke="#F3ECDF" stroke-width="2" opacity="0.85"/>
+  <text x="32" y="43" font-family="Songti SC, STSong, SimSun, serif" font-size="30" font-weight="700" fill="#F7F0E2" text-anchor="middle">迹</text>
+</svg>

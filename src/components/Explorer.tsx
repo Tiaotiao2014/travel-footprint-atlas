@@ -1,0 +1,341 @@
+import { useMemo } from 'react';
+import { loadChunk, loadCities } from '../lib/data';
+import { useAsync, useLit } from '../lib/hooks';
+import { CHINA, chunkKeyFor, codeOf, ctxPathFor, levelOf, type Level } from '../lib/keys';
+import { nameOf, useRegistryVersion } from '../lib/registry';
+import { stampAt, useBootStore, useTrips, useUI } from '../lib/store';
+
+interface Row {
+  key: string;
+  name: string;
+  sub?: string;
+  level: Level;
+  canDrill: boolean;
+}
+
+interface Group {
+  title?: string;
+  rows: Row[];
+}
+
+function countVillages(streets: Array<[string, string, Array<[string, string]>]> | undefined): number {
+  let n = 0;
+  for (const s of streets ?? []) n += s[2].length;
+  return n;
+}
+
+function StampButton({ row, lit }: { row: Row; lit: boolean }) {
+  const exact = useTrips((s) => !!s.visits[row.key]);
+  const cls = exact ? ' is-exact' : lit ? ' is-inherit' : '';
+  const title = exact ? '已盖章，点击撤销' : lit ? '因上下级足迹点亮；点击盖章' : '盖章 · 标记到访';
+  return (
+    <button
+      type="button"
+      className={'stamp' + cls}
+      title={title}
+      aria-label={`${title}：${row.name}`}
+      aria-pressed={exact}
+      onClick={(e) => {
+        e.stopPropagation();
+        stampAt(row.key);
+      }}
+    >
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M3.2 8.6 6.4 11.6 12.8 4.6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </button>
+  );
+}
+
+export default function Explorer() {
+  const meta = useBootStore((s) => s.meta)!;
+  const provinces = useBootStore((s) => s.provinces);
+  const world = useBootStore((s) => s.world);
+  const special = meta.special;
+  const ctx = useUI((s) => s.ctxKeys);
+  const navigate = useUI((s) => s.navigate);
+  const select = useUI((s) => s.select);
+  const selectedKey = useUI((s) => s.selectedKey);
+  const lit = useLit();
+  const regV = useRegistryVersion();
+
+  const lastKey = ctx.length ? ctx[ctx.length - 1] : null;
+  const lvl: Level | null = lastKey ? levelOf(lastKey) : null;
+  const code = lastKey ? codeOf(lastKey) : '';
+  const isNonCnCountry = lvl === 'country' && lastKey !== CHINA;
+  const isMuni = lvl === 'province' && special.municipalities.includes(code);
+
+  const citiesKey = lvl === 'province' && !isMuni ? code : null;
+  const citiesState = useAsync(citiesKey, loadCities);
+  const chunkKey = lastKey && lvl && lvl !== 'country' && !isNonCnCountry ? chunkKeyFor(lvl, code, special) : null;
+  const chunkState = useAsync(chunkKey, loadChunk);
+
+  const { groups, loading, error, hint, unitLabel } = useMemo(() => {
+    let groups: Group[] = [];
+    let loading = false;
+    let error = false;
+    let hint: string | null = null;
+    let unitLabel = '';
+
+    if (!lvl) {
+      // 世界：按大洲分组
+      const byContinent = new Map<string, Row[]>();
+      for (const c of world) {
+        const key = 'c:' + c.iso3;
+        const row: Row = { key, name: c.zh, sub: c.en, level: 'country', canDrill: c.iso3 === 'CHN' };
+        if (!byContinent.has(c.continent)) byContinent.set(c.continent, []);
+        byContinent.get(c.continent)!.push(row);
+      }
+      groups = [...byContinent.entries()].map(([title, rows]) => ({ title, rows }));
+      unitLabel = '个国家和地区';
+    } else if (lastKey === CHINA) {
+      groups = [
+        {
+          rows: provinces.map((p) => ({
+            key: 'p:' + p.code,
+            name: p.name,
+            sub: p.muni
+              ? `${p.counts.areas} 区县 · ${p.counts.villages.toLocaleString('zh-CN')} 村社`
+              : `${p.counts.cities} 地市 · ${p.counts.areas} 区县 · ${p.counts.villages.toLocaleString('zh-CN')} 村社`,
+            level: 'province' as Level,
+            canDrill: true,
+          })),
+        },
+      ];
+      unitLabel = '个省级行政区';
+    } else if (isNonCnCountry) {
+      groups = [
+        {
+          rows: [{ key: lastKey!, name: nameOf(lastKey!), sub: '国家级打卡 · 无下级区划名录', level: 'country', canDrill: false }],
+        },
+      ];
+      hint = '全球范围的粒度为「国家」：可直接盖章，暂不提供境外下级区划。中国境内可一路下钻到乡镇与村。';
+      unitLabel = '个国家';
+    } else if (lvl === 'province') {
+      if (isMuni) {
+        if (chunkState.loading) loading = true;
+        else if (chunkState.error) error = true;
+        else {
+          const areas = chunkState.data?.areas ?? [];
+          groups = [
+            {
+              rows: areas.map((a) => ({
+                key: 'a:' + a.k,
+                name: a.n,
+                sub: `${a.s?.length ?? 0} 街道 · ${countVillages(a.s)} 村社`,
+                level: 'county' as Level,
+                canDrill: !!(a.s && a.s.length),
+              })),
+            },
+          ];
+          unitLabel = '个区县';
+        }
+      } else {
+        if (citiesState.loading) loading = true;
+        else if (citiesState.error) error = true;
+        else {
+          const cities = citiesState.data ?? [];
+          groups = [
+            {
+              rows: cities.map((c) => ({
+                key: 'm:' + c.code,
+                name: c.name,
+                sub:
+                  c.counts.areas > 0
+                    ? `${c.counts.areas} 区县 · ${c.counts.villages.toLocaleString('zh-CN')} 村社`
+                    : `${c.counts.streets} 乡镇 · ${c.counts.villages.toLocaleString('zh-CN')} 村社`,
+                level: 'city' as Level,
+                canDrill: true,
+              })),
+            },
+          ];
+          unitLabel = '个地市';
+        }
+      }
+    } else if (lvl === 'city' || lvl === 'county' || lvl === 'town' || lvl === 'village') {
+      if (chunkState.loading) loading = true;
+      else if (chunkState.error) error = true;
+      else if (chunkState.data) {
+        const chunk = chunkState.data;
+        if (lvl === 'city') {
+          if (chunk.direct) {
+            groups = [
+              {
+                rows: (chunk.s ?? []).map(([sfx, name, villages]) => ({
+                  key: 's:' + code + '00' + sfx,
+                  name,
+                  sub: `${villages.length} 村社`,
+                  level: 'town' as Level,
+                  canDrill: villages.length > 0,
+                })),
+              },
+            ];
+            unitLabel = '个乡镇 / 街道';
+          } else {
+            groups = [
+              {
+                rows: (chunk.areas ?? []).map((a) => ({
+                  key: 'a:' + a.k,
+                  name: a.n,
+                  sub: `${a.s?.length ?? 0} 街道 · ${countVillages(a.s)} 村社`,
+                  level: 'county' as Level,
+                  canDrill: !!(a.s && a.s.length),
+                })),
+              },
+            ];
+            unitLabel = '个区县';
+          }
+        } else if (lvl === 'county') {
+          const area = chunk.areas?.find((a) => a.k === code);
+          groups = [
+            {
+              rows: (area?.s ?? []).map(([sfx, name, villages]) => ({
+                key: 's:' + code + sfx,
+                name,
+                sub: `${villages.length} 村社`,
+                level: 'town' as Level,
+                canDrill: villages.length > 0,
+              })),
+            },
+          ];
+          unitLabel = '个乡镇 / 街道';
+        } else {
+          // town / village：列出所属街道下的全部村社
+          const streetCode = code.slice(0, 9);
+          const lists = chunk.direct
+            ? [{ base: chunk.k + '00', streets: chunk.s ?? [] }]
+            : (chunk.areas ?? []).map((a) => ({ base: a.k, streets: a.s ?? [] }));
+          let streets: Array<[string, string, Array<[string, string]>]> = [];
+          for (const l of lists) {
+            if (l.base === streetCode.slice(0, 6)) streets = l.streets;
+          }
+          let villages: Array<[string, string]> = [];
+          for (const [sfx, , vs] of streets) {
+            if (streetCode.slice(6) === sfx) villages = vs;
+          }
+          groups = [
+            {
+              rows: villages.map(([vsfx, vname]) => ({
+                key: 'v:' + streetCode + vsfx,
+                name: vname,
+                level: 'village' as Level,
+                canDrill: false,
+              })),
+            },
+          ];
+          unitLabel = '个村 / 社区';
+        }
+      }
+    }
+
+    const total = groups.reduce((s, g) => s + g.rows.length, 0);
+    if (total === 0 && !loading && !error && !isNonCnCountry && lvl && lvl !== 'country') {
+      hint = lvl === 'county' || lvl === 'town' || lvl === 'village' ? '该节点暂无下级名录。' : hint;
+    }
+    return { groups, loading, error, hint, unitLabel };
+  }, [lvl, lastKey, isNonCnCountry, isMuni, provinces, world, citiesState, chunkState, special, code]);
+
+  // 面包屑
+  const crumbs = useMemo(() => {
+    const out: Array<{ label: string; keys: string[]; last: boolean }> = [{ label: '世界', keys: [], last: ctx.length === 0 }];
+    const looksChinese = ctx.length > 0 && ctx[0] !== CHINA && ctx[0].startsWith('p:');
+    if (looksChinese) out.push({ label: '中国', keys: [CHINA], last: false });
+    ctx.forEach((k, i) => {
+      const label = k === CHINA ? '中国' : nameOf(k);
+      out.push({ label, keys: ctx.slice(0, i + 1), last: i === ctx.length - 1 });
+    });
+    if (out.length > 1) out[out.length - 1].last = true;
+    return out;
+  }, [ctx, regV]);
+
+  const total = groups.reduce((s, g) => s + g.rows.length, 0);
+  const litCount = groups.reduce((s, g) => s + g.rows.filter((r) => lit.has(r.key)).length, 0);
+  const isDirectoryList = lvl === 'county' || lvl === 'town' || lvl === 'village' || (lvl === 'city' && !!chunkState.data?.direct);
+
+  const openRow = (r: Row) => {
+    if (r.canDrill) navigate(ctxPathFor(r.key, special), r.key);
+    else select(r.key);
+  };
+
+  return (
+    <div className="explorer">
+      <nav className="crumbs" aria-label="层级路径">
+        {crumbs.map((c, i) => (
+          <span key={i} className="crumb-item">
+            {i > 0 && <span className="crumb-sep">›</span>}
+            <button
+              type="button"
+              className={'crumb' + (c.last ? ' last' : '')}
+              disabled={c.last}
+              onClick={() => navigate(c.keys, c.keys[c.keys.length - 1] ?? null)}
+            >
+              {c.label}
+            </button>
+          </span>
+        ))}
+      </nav>
+
+      {!loading && !error && (
+        <div className="explore-head">
+          <span>
+            {total > 0 ? `${total} ${unitLabel}` : ''}
+            {total > 0 && litCount > 0 ? ` · 已点亮 ${litCount}` : ''}
+          </span>
+          <span className="explore-level">{lvl && !isNonCnCountry ? (isDirectoryList ? '名录级' : lvl === 'country' ? '' : '面数据') : ''}</span>
+        </div>
+      )}
+
+      {hint && <p className="grain-note">{hint}</p>}
+
+      {loading && (
+        <div className="loading-rows" aria-hidden="true">
+          {Array.from({ length: 6 }, (_, i) => (
+            <div className="sk" key={i} />
+          ))}
+        </div>
+      )}
+
+      {error && (
+        <div className="load-error">
+          <p>目录数据加载失败。</p>
+          <button type="button" className="btn" onClick={() => window.location.reload()}>
+            重新加载
+          </button>
+        </div>
+      )}
+
+      {!loading && !error && (
+        <div className="groups">
+          {groups.map((g, gi) => (
+            <section key={gi}>
+              {g.title && <h4 className="group-title">{g.title}</h4>}
+              <ul className="rows">
+                {g.rows.map((r) => {
+                  const isSelected = selectedKey === r.key;
+                  const isLit = lit.has(r.key);
+                  const directory = r.level === 'town' || r.level === 'village';
+                  return (
+                    <li key={r.key} className={'row' + (isSelected ? ' is-selected' : '') + (isLit ? ' is-lit' : '')}>
+                      <button type="button" className="row-main" onClick={() => openRow(r)} title={r.canDrill ? '进入下一级' : '查看详情'}>
+                        <span className="row-name">{r.name}</span>
+                        {r.sub && <span className="row-sub">{r.sub}</span>}
+                      </button>
+                      {directory && <span className="grain-tag" title="名录级数据：可盖章与统计，不绘制边界">名录</span>}
+                      <StampButton row={r} lit={isLit} />
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
+        </div>
+      )}
+
+      {isDirectoryList && !loading && !error && total > 0 && (
+        <p className="grain-note">
+          乡镇 / 街道与村 / 社区为<strong>名录级</strong>数据：可逐级盖章并上卷统计到所属区县，地图不绘制其边界，只定位到区县一层。
+        </p>
+      )}
+    </div>
+  );
+}

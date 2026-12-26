@@ -1,0 +1,72 @@
+import { useEffect } from 'react';
+import FocusCard from './components/FocusCard';
+import MapView from './components/MapView';
+import SealToast from './components/SealToast';
+import Sidebar from './components/Sidebar';
+import { boot, useBootStore, useUI } from './lib/store';
+
+export default function App() {
+  const ready = useBootStore((s) => s.ready);
+  const error = useBootStore((s) => s.error);
+
+  useEffect(() => {
+    void boot();
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+      useUI.getState().select(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  if (error) {
+    return (
+      <div className="splash">
+        <div className="splash-inner">
+          <p className="eyebrow">Travel Footprint Atlas</p>
+          <h1>行迹</h1>
+          <p className="splash-msg">数据载入失败：{error}</p>
+          <p className="splash-hint">请通过 npm run dev 或 npm run preview 启动（直接双击 index.html 无法读取本地数据文件）。</p>
+          <button
+            type="button"
+            className="btn primary"
+            onClick={() => {
+              useBootStore.setState({ error: null });
+              void boot();
+            }}
+          >
+            重新载入
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!ready) {
+    return (
+      <div className="splash">
+        <div className="splash-inner">
+          <p className="eyebrow">Travel Footprint Atlas</p>
+          <h1>行迹</h1>
+          <p className="splash-msg">正在展开图志…</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="app">
+      <Sidebar />
+      <main className="stage">
+        <MapView />
+        <FocusCard />
+        <SealToast />
+      </main>
+    </div>
+  );
+}

@@ -1,0 +1,250 @@
+import { getNode, nameOf, registerNodes } from './registry';
+import { levelOf, type Level, type Special } from './keys';
+
+export interface Counts {
+  areas: number;
+  streets: number;
+  villages: number;
+  cities?: number;
+}
+
+export interface SpecialMeta extends Special {
+  syntheticProvinces: string[];
+}
+
+export interface Meta {
+  version: number;
+  generatedAt: string;
+  totals: { countries: number; provinces: number; cities: number; areas: number; towns: number; villages: number };
+  special: SpecialMeta;
+  geo: { prefectureFiles: number; countyFiles: number; prefectureFeatures: number; countyFeatures: number };
+  sources: Record<string, string>;
+}
+
+export interface ProvinceInfo {
+  code: string;
+  name: string;
+  center: [number, number] | null;
+  muni: boolean;
+  synthetic?: boolean;
+  counts: Counts;
+}
+
+export interface CityInfo {
+  code: string;
+  name: string;
+  center: [number, number] | null;
+  counts: Counts;
+}
+
+export type StreetTuple = [string, string, Array<[string, string]>];
+
+export interface PackedArea {
+  k: string;
+  n: string;
+  c?: [number, number] | null;
+  s?: StreetTuple[];
+}
+
+export interface Chunk {
+  k: string;
+  n?: string;
+  muni?: boolean;
+  direct?: boolean;
+  areas?: PackedArea[];
+  s?: StreetTuple[];
+}
+
+export interface WorldCountry {
+  iso3: string;
+  ccn3: string;
+  zh: string;
+  en: string;
+  continent: string;
+  flag: string;
+}
+
+export interface GeoFeature {
+  type: 'Feature';
+  properties: Record<string, unknown> & { k?: string; name?: string; zh?: string; c?: [number, number] };
+  geometry: { type: string; coordinates: unknown };
+}
+
+export interface FeatureCollection {
+  type: 'FeatureCollection';
+  features: GeoFeature[];
+}
+
+export interface SearchEntry {
+  k: string;
+  n: string;
+  p: string;
+  py: string;
+  continent?: string;
+  /** 同分排序权重：直辖市 / 省会 / 大市更高 */
+  w?: number;
+}
+
+export interface Visit {
+  key: string;
+  name: string;
+  path: string;
+  level: Level;
+  date?: string;
+  note?: string;
+  createdAt: number;
+}
+
+const base = import.meta.env.BASE_URL || '/';
+export function dataUrl(rel: string): string {
+  return `${base}data/${rel}`;
+}
+
+const memo = new Map<string, Promise<unknown>>();
+
+function getJson<T>(rel: string): Promise<T> {
+  const url = dataUrl(rel);
+  let p = memo.get(url) as Promise<T> | undefined;
+  if (!p) {
+    p = fetch(url).then((r) => {
+      if (!r.ok) throw new Error(`加载失败 ${rel} (${r.status})`);
+      return r.json() as Promise<T>;
+    });
+    p.catch(() => memo.delete(url));
+    memo.set(url, p);
+  }
+  return p;
+}
+
+function getJsonOptional<T>(rel: string): Promise<T | null> {
+  const url = dataUrl(rel);
+  let p = memo.get(url) as Promise<T | null> | undefined;
+  if (!p) {
+    p = fetch(url).then((r) => (r.ok ? (r.json() as Promise<T>) : null));
+    p.catch(() => memo.delete(url));
+    memo.set(url, p);
+  }
+  return p;
+}
+
+/* ------------------------------ 注册名册 ------------------------------ */
+
+function registerWorldList(list: WorldCountry[]) {
+  registerNodes(list.map((c) => ['c:' + c.iso3, c.zh, c.continent]));
+}
+
+function registerProvinceList(list: ProvinceInfo[]) {
+  registerNodes(list.map((p) => ['p:' + p.code, p.name, '中国']));
+}
+
+function registerCityList(provCode: string, cities: CityInfo[]) {
+  const prov = getNode('p:' + provCode);
+  const provName = prov?.name ?? provCode;
+  registerNodes(cities.map((c) => ['m:' + c.code, c.name, `中国 / ${provName}`]));
+}
+
+export function registerChunk(chunk: Chunk) {
+  const entries: Array<[string, string, string]> = [];
+  const k = chunk.k;
+  const p2 = k.slice(0, 2);
+  const provName = nameOf('p:' + p2);
+  let basePath: string;
+
+  if (chunk.muni) {
+    basePath = `中国 / ${provName}`;
+  } else {
+    const cityKey = 'm:' + k;
+    const existing = getNode(cityKey);
+    if (existing) {
+      basePath = existing.path;
+    } else {
+      const cname = chunk.n ?? k;
+      basePath = `中国 / ${provName} / ${cname}`;
+      entries.push([cityKey, cname, basePath]);
+    }
+  }
+
+  const pushStreets = (streets: StreetTuple[] | undefined, prefix: string, parentPath: string) => {
+    for (const [suffix, sname, villages] of streets ?? []) {
+      const streetCode = prefix + suffix;
+      const sKey = 's:' + streetCode;
+      const sPath = `${parentPath} / ${sname}`;
+      entries.push([sKey, sname, parentPath]); // 所属路径不含自身
+      for (const [vsuffix, vname] of villages) {
+        entries.push(['v:' + streetCode + vsuffix, vname, sPath]);
+      }
+    }
+  };
+
+  if (chunk.direct) {
+    // 不设区的地级市：乡镇直接挂在市下，街道代码 = 市代码 + '00' + 3 位
+    pushStreets(chunk.s, k + '00', basePath);
+  } else {
+    for (const a of chunk.areas ?? []) {
+      const areaKey = 'a:' + a.k;
+      entries.push([areaKey, a.n, basePath]); // 所属路径不含自身
+      const areaPath = `${basePath} / ${a.n}`;
+      pushStreets(a.s, a.k, areaPath);
+    }
+  }
+  registerNodes(entries);
+}
+
+function registerSearchIndex(list: SearchEntry[]) {
+  const entries: Array<[string, string, string]> = [];
+  for (const e of list) {
+    const lvl = levelOf(e.k);
+    let path: string;
+    if (lvl === 'country') path = e.continent || e.p;
+    else if (lvl === 'province') path = '中国';
+    else path = '中国 / ' + e.p.split(' ').filter(Boolean).join(' / ');
+    entries.push([e.k, e.n, path]);
+  }
+  registerNodes(entries);
+}
+
+/* ------------------------------- 加载器 ------------------------------- */
+
+export const loadMeta = (): Promise<Meta> => getJson<Meta>('meta.json');
+
+export const loadProvinces = (): Promise<ProvinceInfo[]> =>
+  getJson<ProvinceInfo[]>('regions/provinces.json').then((list) => {
+    registerProvinceList(list);
+    return list;
+  });
+
+export const loadWorld = (): Promise<WorldCountry[]> =>
+  getJson<WorldCountry[]>('world/countries.json').then((list) => {
+    registerWorldList(list);
+    return list;
+  });
+
+export const loadWorldGeo = (): Promise<FeatureCollection> => getJson<FeatureCollection>('geo/world.json');
+
+export const loadChinaGeo = (): Promise<FeatureCollection> => getJson<FeatureCollection>('geo/china-provinces.json');
+
+export const loadSearchIndex = (): Promise<SearchEntry[]> =>
+  getJson<SearchEntry[]>('search-index.json').then((list) => {
+    registerSearchIndex(list);
+    return list;
+  });
+
+export const loadCities = (provCode: string): Promise<CityInfo[]> =>
+  getJson<CityInfo[]>(`regions/cities/${provCode}.json`).then((list) => {
+    registerCityList(provCode, list);
+    return list;
+  });
+
+export const loadChunk = (key: string): Promise<Chunk> =>
+  getJson<Chunk>(`regions/chunks/${key}.json`).then((chunk) => {
+    registerChunk(chunk);
+    return chunk;
+  });
+
+/** 省级下级边界（地市，或直辖市的区县）；无数据返回 null */
+export const loadPrefGeo = (file: string): Promise<FeatureCollection | null> =>
+  getJsonOptional<FeatureCollection>(`geo/prefectures/${file}.json`);
+
+/** 地市下级边界（区县）；无数据返回 null */
+export const loadCountyGeo = (file: string): Promise<FeatureCollection | null> =>
+  getJsonOptional<FeatureCollection>(`geo/counties/${file}.json`);
