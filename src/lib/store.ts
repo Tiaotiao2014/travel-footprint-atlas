@@ -239,6 +239,7 @@ interface UIState {
   tab: Tab;
   toast: Toast | null;
   xqDialog: XqDialogState | null;
+  settingsOpen: boolean;
   navigate(ctxKeys: string[], selectedKey?: string | null): void;
   select(key: string | null): void;
   setTab(tab: Tab): void;
@@ -246,6 +247,8 @@ interface UIState {
   clearToast(id: number): void;
   openXiaoquDialog(villageCode: string, editKey?: string): void;
   closeXiaoquDialog(): void;
+  openSettings(): void;
+  closeSettings(): void;
 }
 
 let toastSeq = 0;
@@ -256,6 +259,7 @@ export const useUI = create<UIState>()((set) => ({
   tab: 'explore',
   toast: null,
   xqDialog: null,
+  settingsOpen: false,
   navigate(ctxKeys, selectedKey = ctxKeys[ctxKeys.length - 1] ?? null) {
     // 任何层级跳转都回到「探索」页，保证侧栏与地图上下文一致
     set({ ctxKeys, selectedKey, tab: 'explore' });
@@ -278,6 +282,12 @@ export const useUI = create<UIState>()((set) => ({
   },
   closeXiaoquDialog() {
     set({ xqDialog: null });
+  },
+  openSettings() {
+    set({ settingsOpen: true });
+  },
+  closeSettings() {
+    set({ settingsOpen: false });
   },
 }));
 

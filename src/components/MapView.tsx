@@ -21,12 +21,11 @@ import {
   provinceGeoFile,
   type Level,
 } from '../lib/keys';
+import { BASEMAP_STYLE_URL, getSettings, useSettings, type BasemapId } from '../lib/settings';
 import { useBootStore, useUI } from '../lib/store';
 
 // MapLibre v6 以独立模块 worker 运行；显式指定 URL，避免打包器改写 import.meta.url 后找不到 worker
 setWorkerUrl(maplibreWorkerUrl);
-
-const POSITRON_STYLE = 'https://tiles.openfreemap.org/styles/positron';
 
 const FALLBACK_STYLE = {
   version: 8,
@@ -44,11 +43,14 @@ const INK_LINE = '#6d6453';
 type Mode = 'world' | 'prov' | 'pref' | 'county';
 
 
-async function loadStyle(): Promise<StyleSpecification> {
+/** 按设置中的底图 id 取样式；paper 或网络失败时回退到内置纸面样式 */
+async function loadStyleFor(id: BasemapId): Promise<StyleSpecification> {
+  const url = BASEMAP_STYLE_URL[id];
+  if (!url) return FALLBACK_STYLE;
   try {
     const ctrl = new AbortController();
     const timer = window.setTimeout(() => ctrl.abort(), 7000);
-    const r = await fetch(POSITRON_STYLE, { signal: ctrl.signal });
+    const r = await fetch(url, { signal: ctrl.signal });
     window.clearTimeout(timer);
     if (!r.ok) throw new Error('style ' + r.status);
     return (await r.json()) as StyleSpecification;
@@ -130,10 +132,14 @@ export default function MapView() {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
   const [ready, setReady] = useState(false);
-  const projectionRef = useRef<'globe' | 'mercator'>('globe');
+  const projectionRef = useRef<'globe' | 'mercator' | null>('globe');
   const syncRef = useRef<() => void>(() => {});
   const activeLayerRef = useRef('world-fill');
   const lastFitRef = useRef('');
+  const readyRef = useRef(false);
+  const appliedBasemapRef = useRef<BasemapId | null>(null);
+  /** 底图切换后自增，驱动数据回填 / 显隐 / 要素状态重新应用 */
+  const [styleEpoch, setStyleEpoch] = useState(0);
 
   const meta = useBootStore((s) => s.meta)!;
   const worldGeo = useBootStore((s) => s.worldGeo);
@@ -146,6 +152,7 @@ export default function MapView() {
   const selectedKeyRef = useRef<string | null>(null);
   selectedKeyRef.current = selectedKey;
   const lit = useLit();
+  const basemap = useSettings((s) => s.settings.basemap);
 
   const ctxSig = ctxKeys.join('/');
   const lastKey = ctxKeys.length ? ctxKeys[ctxKeys.length - 1] : null;
@@ -190,9 +197,10 @@ export default function MapView() {
     let cancelled = false;
     const container = containerRef.current;
     if (!container) return;
+    appliedBasemapRef.current = getSettings().basemap;
 
     (async () => {
-      const style = await loadStyle();
+      const style = await loadStyleFor(getSettings().basemap);
       if (cancelled || !containerRef.current) return;
       const { worldGeo: wGeo, chinaGeo: cGeo } = useBootStore.getState();
       const map = new MLMap({
@@ -220,15 +228,9 @@ export default function MapView() {
         return null;
       };
 
-      const onLoad = () => {
-        if (cancelled) return;
-        try {
-          map.setProjection({ type: 'globe' });
-        } catch {
-          /* 旧渲染环境不支持球体时忽略 */
-        }
-        projectionRef.current = 'globe';
-
+      // 把足迹图层安装到当前样式上（幂等；底图切换后可重复调用）
+      const installOverlays = () => {
+        if (map.getSource('world')) return;
         map.addSource('world', {
           type: 'geojson',
           data: wGeo ?? EMPTY_FC,
@@ -260,6 +262,17 @@ export default function MapView() {
         for (const id of ['cnprov-fill', 'cnprov-line', 'pref-fill', 'pref-line', 'county-fill', 'county-line']) {
           map.setLayoutProperty(id, 'visibility', 'none');
         }
+      };
+
+      const onLoad = () => {
+        if (cancelled) return;
+        try {
+          map.setProjection({ type: 'globe' });
+        } catch {
+          /* 旧渲染环境不支持球体时忽略 */
+        }
+        projectionRef.current = 'globe';
+        installOverlays();
 
         map.on('click', (e: MapMouseEvent) => {
           useUI.getState().select(pick(e.point));
@@ -271,6 +284,20 @@ export default function MapView() {
         map.on('idle', () => syncRef.current());
         map.addControl(new AttributionControl({ compact: true }), 'bottom-right');
 
+        // 底图切换（setStyle）触发：重建图层，并让各 effect 重新写入数据 / 显隐 / 投影 / 要素状态
+        map.on('style.load', () => {
+          if (!readyRef.current) return;
+          try {
+            map.setProjection({ type: 'globe' });
+          } catch {
+            /* ignore */
+          }
+          projectionRef.current = null;
+          installOverlays();
+          setStyleEpoch((n) => n + 1);
+        });
+
+        readyRef.current = true;
         setReady(true);
       };
 
@@ -280,6 +307,7 @@ export default function MapView() {
 
     return () => {
       cancelled = true;
+      readyRef.current = false;
       const m = mapRef.current;
       mapRef.current = null;
       setReady(false);
@@ -287,20 +315,39 @@ export default function MapView() {
     };
   }, []);
 
+  /* -------------------------------- 底图切换 -------------------------------- */
+  useEffect(() => {
+    if (!ready) return;
+    const map = mapRef.current;
+    if (!map) return;
+    if (appliedBasemapRef.current === basemap) return;
+    appliedBasemapRef.current = basemap;
+    let stale = false;
+    (async () => {
+      const style = await loadStyleFor(basemap);
+      if (stale || mapRef.current !== map) return;
+      // style.load 事件里会重装足迹图层并回填状态
+      map.setStyle(style, { diff: false });
+    })();
+    return () => {
+      stale = true;
+    };
+  }, [ready, basemap]);
+
   /* --------------------------- 边界数据写入 source --------------------------- */
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
     (map.getSource('pref') as GeoJSONSource | undefined)?.setData(prefState.data ?? EMPTY_FC);
     map.once('idle', () => syncRef.current());
-  }, [ready, prefState.data]);
+  }, [ready, prefState.data, styleEpoch]);
 
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
     (map.getSource('county') as GeoJSONSource | undefined)?.setData(countyState.data ?? EMPTY_FC);
     map.once('idle', () => syncRef.current());
-  }, [ready, countyState.data]);
+  }, [ready, countyState.data, styleEpoch]);
 
   /* ----------------------------- 图层显隐 + 投影 ----------------------------- */
   useEffect(() => {
@@ -327,7 +374,7 @@ export default function MapView() {
         /* ignore */
       }
     }
-  }, [ready, layerMode, chinaMode]);
+  }, [ready, layerMode, chinaMode, styleEpoch]);
 
   /* ------------------------------- 要素状态同步 ------------------------------- */
   useEffect(() => {
@@ -355,7 +402,7 @@ export default function MapView() {
     syncRef.current = sync;
     if (!map || !ready) return;
     sync();
-  }, [ready, lit, lastKey, prefState.data, countyState.data, worldGeo, chinaGeo]);
+  }, [ready, lit, lastKey, prefState.data, countyState.data, worldGeo, chinaGeo, styleEpoch]);
 
   // 选中项变化时重新着色
   useEffect(() => {

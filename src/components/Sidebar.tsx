@@ -88,6 +88,7 @@ function Stats() {
 export default function Sidebar() {
   const tab = useUI((s) => s.tab);
   const setTab = useUI((s) => s.setTab);
+  const openSettings = useUI((s) => s.openSettings);
   const visitsCount = useTrips((s) => Object.keys(s.visits).length);
 
   return (
@@ -138,7 +139,21 @@ export default function Sidebar() {
       <div className="atlas-body">{tab === 'explore' ? <Explorer /> : <VisitsPanel />}</div>
 
       <footer className="atlas-foot">
-        <span>纯本地存储 · 无账号 · 无遥测</span>
+        <span className="atlas-foot-left">
+          <button type="button" className="foot-link" onClick={openSettings} title="偏好设置（底图 · 启动视图 · 显示）">
+            <svg viewBox="0 0 20 20" width="12" height="12" aria-hidden="true">
+              <circle cx="10" cy="10" r="2.6" fill="none" stroke="currentColor" strokeWidth="1.4" />
+              <path
+                d="M10 2.6v2.2M10 15.2v2.2M2.6 10h2.2M15.2 10h2.2M4.8 4.8l1.5 1.5M13.7 13.7l1.5 1.5M15.2 4.8l-1.5 1.5M6.3 13.7l-1.5 1.5"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+              />
+            </svg>
+            设置
+          </button>
+          <span>纯本地存储 · 无账号 · 无遥测</span>
+        </span>
         <span>AGPL-3.0</span>
       </footer>
     </aside>

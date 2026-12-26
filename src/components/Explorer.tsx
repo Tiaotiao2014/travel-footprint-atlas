@@ -12,6 +12,7 @@ import {
 } from '../lib/keys';
 import { fullPathOf, nameOf, useRegistryVersion } from '../lib/registry';
 import { stampAt, useBootStore, useTrips, useUI } from '../lib/store';
+import { useSettings } from '../lib/settings';
 import { xiaoquSubtitle } from '../lib/xiaoqu';
 
 interface Row {
@@ -66,6 +67,7 @@ export default function Explorer() {
   const select = useUI((s) => s.select);
   const selectedKey = useUI((s) => s.selectedKey);
   const openXiaoquDialog = useUI((s) => s.openXiaoquDialog);
+  const pinVisited = useSettings((s) => s.settings.pinVisited);
   const xiaoqu = useTrips((s) => s.xiaoqu);
   const lit = useLit();
   const regV = useRegistryVersion();
@@ -271,12 +273,23 @@ export default function Explorer() {
       }
     }
 
+    if (pinVisited) {
+      // 已点亮（含因上下级点亮）的条目置顶，其余保持原有顺序
+      groups = groups.map((g) => ({
+        ...g,
+        rows: g.rows
+          .map((r, i) => ({ r, i }))
+          .sort((a, b) => Number(lit.has(b.r.key)) - Number(lit.has(a.r.key)) || a.i - b.i)
+          .map((x) => x.r),
+      }));
+    }
+
     const total = groups.reduce((s, g) => s + g.rows.length, 0);
     if (total === 0 && !loading && !error && !isNonCnCountry && lvl && (lvl === 'county' || lvl === 'town')) {
       hint = '该节点暂无下级名录。';
     }
     return { groups, loading, error, hint, unitLabel };
-  }, [lvl, lastKey, isNonCnCountry, isMuni, provinces, world, citiesState, chunkState, special, code, xiaoqu]);
+  }, [lvl, lastKey, isNonCnCountry, isMuni, provinces, world, citiesState, chunkState, special, code, xiaoqu, pinVisited, lit]);
 
   // 面包屑
   const crumbs = useMemo(() => {

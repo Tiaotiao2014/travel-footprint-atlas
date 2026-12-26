@@ -15,6 +15,7 @@
 | 纯本地：无账号、无后端、无遥测 | 云同步、多人协作、社交 |
 | 足迹记录 + 分层探索 + 地图着色 | GPS 轨迹记录、照片 EXIF 自动识别（路线图） |
 | 村 / 社区下的小区**本地自录**（名称 + 基础字段） | 全国小区名录（无公开数据源，故只做自录） |
+| 本地偏好设置（底图 / 启动视图 / 置顶 / 动效） | 账号同步、快捷键自定义、主题换肤 |
 | 数据可整体导入 / 导出 JSON | 在线点评、行程预订 |
 
 **成功标准**：打开即用；任意层级 3 次点击内可盖章；任何一次盖章都能在 0.5 秒内得到视觉反馈，并在 1 次点击内撤销；断网后除底图瓦片外的所有功能（探索、盖章、搜索、统计、导入导出）全部可用。
@@ -38,7 +39,7 @@
 │ 足迹页：导出备份（含小区）/ 导入合并 / 载入示例足迹 / 清空                      │
 │        小区足迹条目带「编辑资料」入口，可改字段或删除                           │ │                                      │
 │        足迹列表：名称 + 级别 + 所属路径 + 日期 + 备注（即改即存）               │ │                                      │
-│ 页脚：纯本地存储 · 无账号 · 无遥测                                  AGPL-3.0  │ │                                      │
+│ 页脚：⚙ 设置 · 纯本地存储 · 无账号 · 无遥测                          AGPL-3.0  │ │                                      │
 └───────────────────────────────────────────────────────────────────────────┘ └──────────────────────────────────────┘
 ```
 
@@ -48,6 +49,7 @@
 2. **地图式探索**：在球体上点任意国家、在中国视图点任意省/市/区县 → 底部弹出选中卡片 → 盖章 / 填日期备注 / 或「深入下级」。地图单击只「选中」，不改变侧栏上下文；下钻由卡片按钮或侧栏列表触发——避免误触丢失当前列表位置。
 3. **搜索直达**：`/` 聚焦搜索，输入汉字或拼音（如 `xihu`、`dongguan`、`japan`）→ 回车直达目标层级并高亮；已录入的小区也参与本地检索（汉字匹配）。
 4. **小区录入**：在村 / 社区页点「＋ 新增小区」→ 弹窗填写「小区档案」→「保存并盖章」或「仅保存」。选中小区卡片可「盖章 / 撤销」「编辑资料（含删除）」并补日期备注。
+5. **设置**：左栏页脚「设置」→ 偏好弹窗，改动即生效并自动保存；「恢复默认」一键还原。
 
 **盖章三态**（列表圆钮 & 卡片按钮一致的语义）：
 
@@ -120,7 +122,7 @@ interface Xiaoqu {
 ## 4. 地图渲染方案
 
 - **引擎**：MapLibre GL JS v6（独立模块 Worker，通过 `setWorkerUrl(workerUrl)` 显式指定，避免打包器改写 `import.meta.url`）。
-- **底图**：OpenFreeMap `positron` 样式（无需 Key）；启动时先取样式 JSON，7 秒超时或失败则回退到内置纯色纸面样式——此时边界、着色、交互全部照常，仅缺底图文字。
+- **底图**：默认 OpenFreeMap `positron`，可在设置里切换 `liberty` / `bright` / `paper`（纸面离线）或失败回退；样式 JSON 7 秒超时即回退内置纯色纸面——此时边界、着色、交互全部照常，仅缺底图文字。切换底图通过 `setStyle` 后重装足迹图层并回填状态，足迹不丢失。
 - **投影**：世界视图 / 境外国家视图用 `globe` 球体；进入中国后切 `mercator` 以换取边界清晰度与稳定的 `fitBounds`。
 - **四个 GeoJSON source + 八个图层**：
 
@@ -204,6 +206,21 @@ npm run prepare-data   →  scripts/prepare-data.mjs  →  public/data/   (36 MB
 
 ---
 
+### 6.1 偏好设置
+
+`src/lib/settings.ts` 独立持久化（`localStorage['xingji.settings.v1']`，与足迹 / 小区数据分开；读取时逐字段校验，非法或缺失回落默认值）：
+
+| 设置项 | 取值（默认） | 生效方式 | 落点 |
+| --- | --- | --- | --- |
+| `basemap` | `positron`（默认）/ `liberty` / `bright` / `paper` | **立即**：`map.setStyle(style, {diff:false})` → `style.load` 重装四个 source 与八个图层 → `styleEpoch` 自增驱动各 effect 重写边界数据、显隐、投影与要素状态；底图失败或 `paper` 回退纸面样式 | MapView |
+| `homeView` | `world`（默认）/ `china` | 下次打开生效：App 就绪后首次按偏好 `navigate([c:CHN])` | App |
+| `pinVisited` | `false`（默认） | 立即：Explorer 在每个分组内把已点亮（含上卷）条目稳定置顶 | Explorer |
+| `sealAnimation` | `true`（默认） | 立即：关闭时盖章改走顶部简洁提示（`.mini-toast`），不播压印动画 | SealToast |
+
+- **入口**：左栏页脚最左「⚙ 设置」（`.foot-link`），title 提示内容范围；打开后焦点移入弹窗，`Esc` / 点遮罩 / 「完成」关闭（弹窗自行处理 Esc，全局 Esc 不抢）。
+- **反馈**：即改即存（无「保存」按钮）；弹窗底部「✓ 已保存到本机」每次改动重播高亮提示；底图切换在弹窗背后实时重绘；「恢复默认」触发顶部提示 `已恢复默认设置` 并禁用自身（已是默认时）。
+- **兼容**：设置 store 与足迹 store 互不依赖；旧版本地存档无需迁移，无设置键时使用默认值。
+
 ## 7. 技术栈与目录
 
 - Vite 8 · React 19 · TypeScript 7 · zustand 5 · MapLibre GL JS 6 · 无 UI 组件库（手写 CSS，约 1200 行）。
@@ -222,10 +239,12 @@ npm run prepare-data   →  scripts/prepare-data.mjs  →  public/data/   (36 MB
 │  │      registry.ts        key → 名称 / 所属路径 / 完整路径 名册
 │  │      data.ts            类型、memo 加载器、加载即注册名册
 │  │      geo.ts             包围盒计算
-│  │      store.ts           足迹持久化 store / UI store / 启动数据
+│  │      store.ts           足迹与小区持久化 store / UI store / 启动数据
+│  │      xiaoqu.ts          小区实体、校验、名册同步
+│  │      settings.ts        偏好设置 store 与底图 / 视图选项
 │  │      hooks.ts           useAsync、useLit
-│  │      demoData.ts        示例足迹（生成物）
-│  ├─ components/            Sidebar / SearchBox / Explorer / VisitsPanel / MapView / FocusCard / SealToast
+│  │      demoData.ts        示例足迹与小区（生成物）
+│  ├─ components/            Sidebar / SearchBox / Explorer / VisitsPanel / MapView / FocusCard / SealToast / XiaoquDialog / SettingsDialog
 │  ├─ App.tsx  main.tsx  styles.css
 └─ public/data               （见 §5）
 ```

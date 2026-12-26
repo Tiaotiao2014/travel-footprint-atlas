@@ -1,8 +1,10 @@
 import { useEffect } from 'react';
+import { useSettings } from '../lib/settings';
 import { useUI } from '../lib/store';
 
 export default function SealToast() {
   const toast = useUI((s) => s.toast);
+  const sealAnimation = useSettings((s) => s.settings.sealAnimation);
 
   useEffect(() => {
     if (!toast) return;
@@ -12,7 +14,7 @@ export default function SealToast() {
 
   if (!toast) return null;
 
-  if (toast.kind === 'seal') {
+  if (toast.kind === 'seal' && sealAnimation) {
     return (
       <div className="seal-toast" key={toast.id} role="status" aria-live="polite">
         {/* 印章顺序从右列起读：右列 已/到，左列 此/地 → “已到此地” */}

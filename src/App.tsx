@@ -1,23 +1,35 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import FocusCard from './components/FocusCard';
 import MapView from './components/MapView';
 import SealToast from './components/SealToast';
 import Sidebar from './components/Sidebar';
+import SettingsDialog from './components/SettingsDialog';
 import XiaoquDialog from './components/XiaoquDialog';
+import { CHINA } from './lib/keys';
+import { getSettings } from './lib/settings';
 import { boot, useBootStore, useUI } from './lib/store';
 
 export default function App() {
   const ready = useBootStore((s) => s.ready);
   const error = useBootStore((s) => s.error);
 
+  const homeAppliedRef = useRef(false);
+
   useEffect(() => {
     void boot();
   }, []);
 
+  // 启动视图偏好：仅在本次打开后首次就绪时应用一次
+  useEffect(() => {
+    if (!ready || homeAppliedRef.current) return;
+    homeAppliedRef.current = true;
+    if (getSettings().homeView === 'china') useUI.getState().navigate([CHINA], CHINA);
+  }, [ready]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (useUI.getState().xqDialog) return; // 弹窗自行处理 Esc
+      if (useUI.getState().xqDialog || useUI.getState().settingsOpen) return; // 弹窗自行处理 Esc
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
       useUI.getState().select(null);
@@ -69,6 +81,7 @@ export default function App() {
         <FocusCard />
         <SealToast />
         <XiaoquDialog />
+        <SettingsDialog />
       </main>
     </div>
   );

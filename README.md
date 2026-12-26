@@ -15,10 +15,15 @@
 - **小区**：每个村 / 社区下可自行录入小区（名称、类别、建成年份、户数、详细地址、开发商 / 物业），支持盖章、编辑、删除，并随备份一起导入导出；与村 / 社区同属**名录级**，同样上卷计数。
 - **足迹册**：每条足迹可补日期与备注；一键导出 / 导入 JSON 备份；附一组可一键载入的示例足迹。
 - **纯本地**：所有数据保存在浏览器 `localStorage`，没有后端、没有账号、没有统计埋点。除底图瓦片外，断网后其余功能全部可用。
+- **设置**：左栏页脚「设置」打开偏好面板 —— 底图样式（浅色极简 / 彩色街道 / 明亮 / 纸面离线）、启动视图（世界 / 中国）、已点亮项置顶、盖章印章动效；全部即改即用、即改即存，可一键恢复默认。
 
 | 全球视图 | 区县下钻 | 村与小区 | 录入小区 |
 | --- | --- | --- | --- |
 | ![全球](docs/screenshots/globe.png) | ![区县](docs/screenshots/county.png) | ![村与小区](docs/screenshots/village.png) | ![录入小区](docs/screenshots/xiaoqu.png) |
+
+设置面板（左栏页脚「设置」）：
+
+![设置面板](docs/screenshots/settings.png)
 
 ## 快速开始
 
@@ -69,6 +74,7 @@ npm run preview    # 本地预览生产构建 http://127.0.0.1:4173
 | 村 / 社区页「＋ 新增小区」 | 录入小区名称与基础字段；「保存并盖章」或「仅保存」 |
 | 选中小区卡片「编辑资料」 | 修改基础字段，或删除该小区（连带其盖章记录） |
 | 足迹页 | 导出备份（JSON，含小区）· 导入合并 · 载入示例 · 清空；日期与备注即改即存；小区条目可点「编辑资料」 |
+| 左栏页脚「设置」 | 底图样式（切换即刻重绘，足迹着色与交互不变）· 启动视图 · 已点亮项置顶 · 盖章动效；底部显示「已保存到本机」反馈，可「恢复默认」 |
 
 ## 数据管线
 
@@ -98,8 +104,8 @@ npm run gen-demo                # 校验代码并重新生成 src/lib/demoData.t
 ├─ scripts/prepare-data.mjs   数据构建管线
 ├─ scripts/gen-demo.mjs       示例足迹生成
 └─ src/
-   ├─ lib/                    keys（层级规则）/ registry（名册）/ data（加载器）/ store / hooks / geo
-   └─ components/             Sidebar · SearchBox · Explorer · VisitsPanel · MapView · FocusCard · SealToast
+   ├─ lib/                    keys（层级规则）/ registry（名册）/ data（加载器）/ store / hooks / geo / xiaoqu / settings
+   └─ components/             Sidebar · SearchBox · Explorer · VisitsPanel · MapView · FocusCard · SealToast · XiaoquDialog · SettingsDialog
 ```
 
 技术栈：Vite · React · TypeScript · zustand · MapLibre GL JS（球体投影）· 手写 CSS。无 UI 组件库，无运行时外部字体。
@@ -115,7 +121,8 @@ npm run gen-demo                # 校验代码并重新生成 src/lib/demoData.t
 
 ## 已知限制
 
-- 底图瓦片（OpenFreeMap）需联网；离线时回退为纯色纸面，边界、盖章、搜索、统计仍可用。
+- 底图瓦片（OpenFreeMap）需联网；离线时回退为纯色纸面（或在设置中手动选「纸面离线」），边界、盖章、搜索、统计仍可用。
+- 「启动视图」偏好下次打开生效；其余设置在改动时立即生效。
 - 境外仅支持国家级打卡；乡镇 / 村 / 小区为名录级，无边界、无坐标。
 - 小区为本地自录（无全国公开名录可打包），只在录入它的这台电脑上存在；换设备请用导出 / 导入。
 - 村级搜索仅在当前已展开的区县范围内可用。
