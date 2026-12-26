@@ -9,12 +9,12 @@
   --paper-lo: #e7ddc9;
   --ink: #211d17;
   --ink-2: #5d5546;
-  --ink-3: #8b8070;
+  --ink-3: #746957;
   --line: rgba(33, 29, 23, 0.13);
   --line-strong: rgba(33, 29, 23, 0.28);
   --seal: #c0392a;
   --seal-deep: #94261a;
-  --gold: #a8854a;
+  --gold: #8f6f36;
   --teal: #2f5d57;
 
   --serif: "Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", "SimSun", Georgia, serif;
@@ -2289,3 +2289,701 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   color: var(--ink-3);
 }
 
+
+/* ==========================================================================
+   UI 优化层：视觉层级 / 对齐 / 间距 / 对比 / 组件一致性 / 交互反馈
+   只覆盖视觉属性，不改动布局骨架、结构与业务流程
+   ========================================================================== */
+
+:root {
+  --pad-x: 26px;
+  --ctl-h: 34px;
+  --focus-ring: 0 0 0 3px rgba(192, 57, 42, 0.14);
+}
+
+/* —— 按钮：统一最小高度、内边距与按压反馈 —— */
+.btn {
+  min-height: var(--ctl-h);
+  padding: 0 14px;
+  line-height: 1.2;
+  white-space: nowrap;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.08s ease;
+}
+
+.btn.sm {
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.btn.primary {
+  box-shadow: 0 2px 6px rgba(150, 40, 25, 0.22);
+}
+
+.btn.primary:active:not(:disabled) {
+  box-shadow: 0 1px 2px rgba(150, 40, 25, 0.26);
+}
+
+.btn:disabled {
+  opacity: 0.5;
+}
+
+.btn:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+.xq-del {
+  min-width: 96px;
+}
+
+.st-actions .btn {
+  min-width: 84px;
+}
+
+/* —— 表单控件：统一高度、聚焦反馈、占位符对比 —— */
+.xq-field input,
+.xq-field select {
+  height: 36px;
+  padding: 0 10px;
+}
+
+.xq-field input::placeholder {
+  opacity: 1;
+}
+
+.xq-field input:focus,
+.xq-field select:focus {
+  box-shadow: var(--focus-ring);
+}
+
+.focus-edit input,
+.visit-meta input {
+  height: 28px;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.focus-edit input:hover,
+.visit-meta input:hover {
+  border-bottom-color: var(--ink-3);
+}
+
+.focus-edit input:focus,
+.visit-meta input:focus {
+  box-shadow: 0 1px 0 0 var(--seal);
+}
+
+.st-num {
+  height: 28px;
+  padding: 0 7px;
+}
+
+.st-num:focus {
+  box-shadow: var(--focus-ring);
+}
+
+/* —— 图标按钮：统一点击区与悬停底色 —— */
+.focus-close,
+.visit-del {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  line-height: 1;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.focus-close {
+  top: 8px;
+  right: 8px;
+  font-size: 19px;
+}
+
+.focus-close:hover,
+.visit-del:hover {
+  background: rgba(192, 57, 42, 0.1);
+  color: var(--seal-deep);
+}
+
+.focus-over {
+  padding-right: 32px;
+}
+
+.visit-edit {
+  min-height: 22px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 7px;
+}
+
+/* —— 标签：统一高度与垂直居中对齐 —— */
+.grain-tag,
+.sr-tag,
+.xq-belong-tag,
+.focus-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.grain-tag {
+  height: 18px;
+  padding: 0 5px;
+}
+
+.sr-tag {
+  height: 18px;
+  padding: 0 5px;
+}
+
+.xq-belong-tag,
+.focus-chip {
+  height: 19px;
+  padding: 0 6px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+}
+
+/* —— 侧栏导航：行高、按压、选中层级 —— */
+.crumbs {
+  row-gap: 6px;
+  line-height: 1.35;
+}
+
+.crumb {
+  line-height: 1.3;
+}
+
+.explore-head {
+  padding-bottom: 10px;
+}
+
+.row-main {
+  padding: 10px 0 9px;
+}
+
+.row-name {
+  line-height: 1.3;
+}
+
+.row-sub {
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.row.is-selected .row-name {
+  font-weight: 700;
+}
+
+.row:active {
+  background: rgba(168, 133, 74, 0.14);
+}
+
+.stamp {
+  transition:
+    transform 0.12s ease,
+    border-color 0.15s ease,
+    background 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.stamp:active {
+  transform: scale(0.9);
+}
+
+.stamp:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+/* —— 搜索 —— */
+.search-wrap {
+  padding-top: 12px;
+  padding-bottom: 9px;
+}
+
+.search:focus-within .search-icon {
+  color: var(--seal);
+}
+
+.sr-item {
+  padding: 10px 12px;
+  transition:
+    background 0.12s ease,
+    box-shadow 0.12s ease;
+}
+
+.sr-item.is-active {
+  box-shadow: inset 2px 0 0 var(--seal);
+}
+
+.sr-name {
+  font-size: 15px;
+}
+
+.search-results,
+.xq-dialog {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(33, 29, 23, 0.25) transparent;
+}
+
+.search-results::-webkit-scrollbar,
+.xq-dialog::-webkit-scrollbar {
+  width: 8px;
+}
+
+.search-results::-webkit-scrollbar-thumb,
+.xq-dialog::-webkit-scrollbar-thumb {
+  background: rgba(33, 29, 23, 0.2);
+  border-radius: 4px;
+}
+
+/* —— 标签页：悬停底线反馈，选中态保持朱砂 —— */
+.tab:hover::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--line-strong);
+}
+
+.tab.is-active:hover::after {
+  background: var(--seal);
+}
+
+/* —— 统计与页脚 —— */
+.stat-num small {
+  margin-left: 3px;
+}
+
+.stats-deep {
+  row-gap: 3px;
+  padding-bottom: 11px;
+}
+
+.atlas-foot {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+
+.foot-link {
+  min-height: 24px;
+  padding: 2px 6px;
+}
+
+/* —— 选中卡片与小区字段 —— */
+.focus-card {
+  padding: 16px 18px 15px 22px;
+}
+
+.focus-title {
+  font-size: 24px;
+  margin-top: 5px;
+}
+
+.focus-path {
+  line-height: 1.55;
+}
+
+.focus-actions {
+  margin-top: 13px;
+}
+
+.focus-actions .btn:first-child {
+  min-width: 142px;
+}
+
+.xq-fields {
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 7px 18px;
+  padding: 10px 12px 11px;
+}
+
+.xq-field-row dd {
+  line-height: 1.5;
+}
+
+/* —— 弹窗与设置项 —— */
+.xq-title {
+  font-size: 24px;
+}
+
+.xq-belong {
+  margin-bottom: 15px;
+  line-height: 1.6;
+}
+
+.xq-actions {
+  margin-top: 18px;
+  padding-top: 14px;
+}
+
+.settings-dialog {
+  padding-bottom: 20px;
+}
+
+.st-section {
+  margin-top: 14px;
+  padding-top: 15px;
+}
+
+.st-head p {
+  line-height: 1.7;
+}
+
+.st-row {
+  padding: 12px 0;
+  gap: 20px;
+}
+
+.st-bm {
+  min-height: 62px;
+  padding: 10px 12px 11px;
+  justify-content: space-between;
+}
+
+.st-bm-name {
+  font-size: 14px;
+}
+
+.st-bm-desc {
+  line-height: 1.55;
+}
+
+.st-seg-btn {
+  min-height: 30px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.st-preset {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 0 10px;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    transform 0.08s ease;
+}
+
+.st-preset:active,
+.st-seg-btn:active {
+  transform: translateY(1px);
+}
+
+.st-switch:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+.st-error {
+  padding: 5px 8px;
+  background: rgba(192, 57, 42, 0.07);
+  border-left: 2px solid var(--seal);
+}
+
+.st-config {
+  margin-top: 10px;
+  padding-top: 9px;
+  line-height: 1.65;
+}
+
+.st-config-sub {
+  line-height: 1.6;
+}
+
+.st-foot {
+  margin-top: 16px;
+  padding-top: 14px;
+}
+
+/* —— 足迹列表 —— */
+.visits-summary {
+  padding-top: 14px;
+  line-height: 1.6;
+}
+
+.visit-item {
+  padding: 13px 26px 14px;
+}
+
+.visit-name {
+  font-size: 16px;
+  line-height: 1.3;
+}
+
+.visit-path {
+  margin-top: 4px;
+  line-height: 1.5;
+}
+
+.visit-meta {
+  margin-top: 9px;
+  gap: 12px;
+}
+
+/* —— 空态统一 —— */
+.empty,
+.xq-empty {
+  padding: 30px 28px 24px;
+}
+
+.empty-seal,
+.xq-empty-seal {
+  width: 72px;
+  height: 72px;
+}
+
+.empty h3,
+.xq-empty h3 {
+  margin-bottom: 9px;
+  font-size: 17px;
+  letter-spacing: 0.05em;
+}
+
+.empty p,
+.xq-empty p {
+  margin-bottom: 18px;
+  line-height: 1.85;
+}
+
+/* —— 地图控件与图例 —— */
+.ctl {
+  min-height: var(--ctl-h);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    transform 0.08s ease;
+}
+
+.ctl.round {
+  width: var(--ctl-h);
+  height: var(--ctl-h);
+}
+
+.ctl:active {
+  transform: translateY(1px);
+}
+
+.ctl:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+.map-legend {
+  gap: 12px;
+  padding: 8px 12px;
+  box-shadow: 0 8px 22px rgba(40, 28, 12, 0.14);
+}
+
+.legend-credit {
+  line-height: 1.5;
+}
+
+.xq-tools {
+  padding: 8px 10px 8px 12px;
+}
+
+.xq-tools-text {
+  line-height: 1.55;
+}
+
+/* —— 响应式微调 —— */
+@media (max-width: 1380px) {
+  .map-legend {
+    max-width: calc(100% - 190px);
+    gap: 10px;
+  }
+
+  .legend-credit {
+    display: none;
+  }
+
+  .focus-card {
+    width: min(540px, calc(100% - 96px));
+  }
+}
+
+@media (max-width: 1180px) {
+  .focus-card {
+    bottom: 18px;
+    width: calc(100% - 56px);
+    padding: 14px 14px 12px 18px;
+  }
+
+  .focus-title {
+    font-size: 21px;
+  }
+
+  .xq-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .xq-dialog {
+    padding: 20px 20px 18px;
+  }
+
+  .st-refresh-line {
+    gap: 8px;
+  }
+
+  .st-num-wrap {
+    margin-left: 0;
+  }
+
+  .search-results {
+    max-height: 300px;
+  }
+}
+
+@media (max-height: 780px) {
+  .masthead {
+    padding-top: 16px;
+  }
+
+  .xq-dialog {
+    padding-top: 18px;
+    padding-bottom: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn,
+  .row,
+  .stamp,
+  .sr-item,
+  .tab,
+  .ctl,
+  .st-preset,
+  .st-seg-btn {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* —— 设置弹窗紧凑节奏：1366×768 等低高度视口尽量免滚动 —— */
+.settings-dialog {
+  padding: 18px 26px 16px;
+}
+
+.settings-dialog .xq-title {
+  margin: 4px 0 2px;
+}
+
+.settings-dialog .xq-belong {
+  margin-bottom: 10px;
+}
+
+.settings-dialog .st-section {
+  margin-top: 10px;
+  padding-top: 11px;
+}
+
+.st-basemaps {
+  margin-top: 8px;
+  gap: 6px;
+}
+
+.st-bm {
+  min-height: 54px;
+  padding: 8px 11px 9px;
+}
+
+.st-head p {
+  margin-top: 2px;
+  line-height: 1.55;
+}
+
+.st-row {
+  padding: 9px 0;
+}
+
+.st-refresh-sub {
+  padding: 8px 11px 9px;
+}
+
+.st-config {
+  margin-top: 8px;
+  padding-top: 7px;
+}
+
+.st-foot {
+  margin-top: 12px;
+  padding-top: 11px;
+}
+
+/* —— 设置弹窗紧凑节奏：1366×768 等低高度视口尽量免滚动 —— */
+.settings-dialog {
+  padding: 18px 26px 16px;
+}
+
+.settings-dialog .xq-title {
+  margin: 4px 0 2px;
+}
+
+.settings-dialog .xq-belong {
+  margin-bottom: 10px;
+}
+
+.settings-dialog .st-section {
+  margin-top: 10px;
+  padding-top: 11px;
+}
+
+.st-basemaps {
+  margin-top: 8px;
+  gap: 6px;
+}
+
+.st-bm {
+  min-height: 54px;
+  padding: 8px 11px 9px;
+}
+
+.st-head p {
+  margin-top: 2px;
+  line-height: 1.55;
+}
+
+.st-row {
+  padding: 9px 0;
+}
+
+.st-refresh-sub {
+  padding: 8px 11px 9px;
+}
+
+.st-config {
+  margin-top: 8px;
+  padding-top: 7px;
+}
+
+.st-foot {
+  margin-top: 12px;
+  padding-top: 11px;
+}

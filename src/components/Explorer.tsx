@@ -322,7 +322,6 @@ export default function Explorer() {
       <nav className="crumbs" aria-label="层级路径">
         {crumbs.map((c, i) => (
           <span key={i} className="crumb-item">
-            {i > 0 && <span className="crumb-sep">›</span>}
             <button
               type="button"
               className={'crumb' + (c.last ? ' last' : '')}
@@ -331,6 +330,12 @@ export default function Explorer() {
             >
               {c.label}
             </button>
+            {/* 分隔符跟在当前级之后：换行时不会出现行首孤立的小箭头 */}
+            {i < crumbs.length - 1 && (
+              <span className="crumb-sep" aria-hidden="true">
+                ›
+              </span>
+            )}
           </span>
         ))}
       </nav>
@@ -368,7 +373,7 @@ export default function Explorer() {
       {villageCtxCode && !loading && !error && total > 0 && (
         <div className="xq-tools">
           <span className="xq-tools-text">以下小区由本地录入 · 仅保存在这台电脑</span>
-          <button type="button" className="btn xq-add" onClick={() => openXiaoquDialog(villageCtxCode)}>
+          <button type="button" className="btn sm xq-add" onClick={() => openXiaoquDialog(villageCtxCode)}>
             ＋ 新增小区
           </button>
         </div>
