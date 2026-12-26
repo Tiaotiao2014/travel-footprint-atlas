@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import { loadChunk, loadCities } from '../lib/data';
+import { loadAdmin1, loadChunk, loadCities } from '../lib/data';
 import { useAsync, useLit } from '../lib/hooks';
 import {
   CHINA,
@@ -62,6 +62,7 @@ export default function Explorer() {
   const meta = useBootStore((s) => s.meta)!;
   const provinces = useBootStore((s) => s.provinces);
   const world = useBootStore((s) => s.world);
+  const admin1Index = useBootStore((s) => s.admin1Index);
   const special = meta.special;
   const ctx = useUI((s) => s.ctxKeys);
   const navigate = useUI((s) => s.navigate);
@@ -94,6 +95,10 @@ export default function Explorer() {
       : null;
   const chunkState = useAsync(chunkKey, loadChunk);
 
+  // 境外一级行政区（按国家按需加载）
+  const nonCnIso = isNonCnCountry && lastKey ? lastKey.slice(2) : null;
+  const admin1State = useAsync(nonCnIso, loadAdmin1);
+
   // 当前是否处在某个村 / 社区（含其下小区）的上下文
   const villageCtxCode =
     lvl === 'village' ? code : lvl === 'xiaoqu' && lastKey ? villageCodeOfXiaoqu(lastKey) : null;
@@ -110,7 +115,7 @@ export default function Explorer() {
       const byContinent = new Map<string, Row[]>();
       for (const c of world) {
         const key = 'c:' + c.iso3;
-        const row: Row = { key, name: c.zh, sub: c.en, level: 'country', canDrill: c.iso3 === 'CHN' };
+        const row: Row = { key, name: c.zh, sub: c.en, level: 'country', canDrill: c.iso3 === 'CHN' || (admin1Index[c.iso3] ?? 0) > 0 };
         if (!byContinent.has(c.continent)) byContinent.set(c.continent, []);
         byContinent.get(c.continent)!.push(row);
       }
@@ -132,13 +137,30 @@ export default function Explorer() {
       ];
       unitLabel = '个省级行政区';
     } else if (isNonCnCountry) {
-      groups = [
-        {
-          rows: [{ key: lastKey!, name: nameOf(lastKey!), sub: '国家级打卡 · 无下级区划名录', level: 'country', canDrill: false }],
-        },
-      ];
-      hint = '全球范围的粒度为「国家」：可直接盖章，暂不提供境外下级区划。中国境内可一路下钻到乡镇、村与小区。';
-      unitLabel = '个国家';
+      if (admin1State.loading) loading = true;
+      else if (admin1State.error) error = true;
+      else if (admin1State.data && admin1State.data.features.length > 0) {
+        groups = [
+          {
+            rows: admin1State.data.features.map((f) => {
+              const k = String(f.properties.k);
+              const n = String(f.properties.n ?? '');
+              const e = typeof f.properties.e === 'string' && f.properties.e !== n ? f.properties.e : undefined;
+              return { key: k, name: n, sub: e, level: 'region' as Level, canDrill: false };
+            }),
+          },
+        ];
+        unitLabel = '个一级行政区';
+        hint = '境外一级行政区边界来自 Natural Earth Admin-1（部分国家 / 地区有收录）：可盖章并点亮所属国家，地图按区划着色；点击列表或地图区域查看详情。';
+      } else {
+        groups = [
+          {
+            rows: [{ key: lastKey!, name: nameOf(lastKey!), sub: '国家级打卡 · 暂无下级区划数据', level: 'country', canDrill: false }],
+          },
+        ];
+        hint = '该国家 / 地区暂未收录下级行政区划；可直接盖章。中国境内可一路下钻到乡镇、村与小区。';
+        unitLabel = '个国家';
+      }
     } else if (lvl === 'province') {
       if (isMuni) {
         if (chunkState.loading) loading = true;
@@ -296,7 +318,7 @@ export default function Explorer() {
       hint = '该节点暂无下级名录。';
     }
     return { groups, loading, error, hint, unitLabel };
-  }, [lvl, lastKey, isNonCnCountry, isMuni, provinces, world, citiesState, chunkState, special, code, xiaoqu, pinVisited, lit]);
+  }, [lvl, lastKey, isNonCnCountry, isMuni, provinces, world, citiesState, chunkState, admin1State, admin1Index, special, code, xiaoqu, pinVisited, lit]);
 
   // 面包屑
   const crumbs = useMemo(() => {
@@ -450,7 +472,7 @@ export default function Explorer() {
 
       {isDirectoryList && !isXiaoquList && !loading && !error && total > 0 && (
         <p className="grain-note">
-          乡镇 / 街道与村 / 社区为<strong>名录级</strong>数据：可逐级盖章并上卷统计到所属区县，地图不绘制其边界，只定位到区县一层；进入村 / 社区后还可继续录入小区。
+          乡镇 / 街道与村 / 社区为<strong>名录级</strong>数据：可逐级盖章并上卷统计到所属区县。已内置边界包的区县（当前为杭州市域）会在区县及以下叠加乡镇界 / 村界（村界为村点生成的示意界，可在右上角图层开关切换）；其余区县仅定位到区县一层。进入村 / 社区后还可继续录入小区。
         </p>
       )}
     </div>

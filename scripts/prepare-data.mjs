@@ -721,6 +721,8 @@ writeJSON(path.join(OUT, 'meta.json'), {
     pois: 'public/data/pois.json — 72 处地标 / 名胜（人工整理，WGS-84 近似坐标）',
     terrain: 'AWS Terrain Tiles (terrarium) — 运行时在线加载，纸面 / 离线模式跳过',
     intros: 'public/data/intros.json — 104 处地域介绍（人工整理：地理 / 历史 / 资源 / 人文）',
+    worldAdmin1: 'Natural Earth 10m Admin-1 states/provinces — 229 国 4,413 个境外一级行政区（简化，按国拆分）',
+    subcounty: 'map.ruiduobao.com 乡镇边界 + 村级点位 — 杭州 11 区县 163 乡镇、2,442 村/社区（村界为村点生成的 Voronoi 示意界）',
   },
   totals: statsTotals,
   special: {

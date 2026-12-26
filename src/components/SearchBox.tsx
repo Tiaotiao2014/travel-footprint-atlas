@@ -13,7 +13,7 @@ interface Result {
   w?: number;
 }
 
-const LEVEL_RANK: Record<Level, number> = { country: 0, province: 1, city: 2, county: 3, town: 4, village: 5, xiaoqu: 6 };
+const LEVEL_RANK: Record<Level, number> = { country: 0, region: 1, province: 1, city: 2, county: 3, town: 4, village: 5, xiaoqu: 6 };
 
 function chunkLocalEntries(chunk: Chunk | null | undefined): Result[] {
   if (!chunk) return [];

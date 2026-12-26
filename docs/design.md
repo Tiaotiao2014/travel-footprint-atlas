@@ -50,7 +50,8 @@
 2. **地图式探索**：在球体上点任意国家、在中国视图点任意省/市/区县 → 底部弹出选中卡片 → 盖章 / 填日期备注 / 或「深入下级」。地图单击只「选中」，不改变侧栏上下文；下钻由卡片按钮或侧栏列表触发——避免误触丢失当前列表位置。
 3. **搜索直达**：`/` 聚焦搜索，输入汉字或拼音（如 `xihu`、`dongguan`、`japan`）→ 回车直达目标层级并高亮；已录入的小区也参与本地检索（汉字匹配）。
 4. **小区录入**：在村 / 社区页点「＋ 新增小区」→ 弹窗填写「小区档案」→「保存并盖章」或「仅保存」。选中小区卡片可「盖章 / 撤销」「编辑资料（含删除）」并补日期备注。
-5. **设置**：左栏页脚「设置」→ 偏好弹窗，改动即生效并自动保存；「恢复默认」一键还原。
+5. **设置**：左栏页脚「设置」→ 偏好弹窗，改动即生效并自动保存；「恢复默认」一键还原。含底图样式、启动视图、置顶、印章动效、区划边界叠加、每日一次自动更新与离线底图下载。
+6. **基层边界与境外层级**：进入区县及以下可叠加乡镇 / 街道、村 / 社区边界并点击选中；境外国家可下钻到可用的一级行政区（Admin-1）列表与地图面。
 
 **盖章三态**（列表圆钮 & 卡片按钮一致的语义）：
 
@@ -66,16 +67,17 @@
 
 ## 3. 层级与数据粒度（核心矩阵）
 
-**key 规则**：前缀 + 代码 —— `c:CHN`（ISO3）、`p:33`（省 2 位）、`m:3301`（地市 4 位）、`a:330106`（区县 6 位）、`s:330106002`（乡镇 9 位）、`v:330106002051`（村 12 位）、`x:330106002051:lc3k9a2f`（小区 = `x:` + 所属村 12 位代码 + 本地生成短 id）。中国各级代码统一取国家统计局 12 位统计用区划代码前缀；小区不在行政代码体系内，id 本机生成。
+**key 规则**：前缀 + 代码 —— `c:CHN`（ISO3）、`r:JPN:3501`（境外一级 = `r:` + ISO3 + `:` + Natural Earth adm1_code 去前缀）、`p:33`（省 2 位）、`m:3301`（地市 4 位）、`a:330106`（区县 6 位）、`s:330106002`（乡镇 9 位）、`v:330106002051`（村 12 位）、`x:330106002051:lc3k9a2f`（小区 = `x:` + 所属村 12 位代码 + 本地生成短 id）。中国各级代码统一取国家统计局 12 位统计用区划代码前缀；小区与境外一级不在中国行政代码体系内，后者按 Natural Earth 编码。
 
 | 层级 | key | 节点数 | 数据粒度 | 地图呈现 | 数据来源 |
 | --- | --- | ---: | --- | --- | --- |
 | 全球 · 国家 / 地区 | `c:ISO3` | 247 | **面**（Natural Earth 110m 简化国界，176 个边界要素，小岛国仅列表可盖章） | 球体投影，已到访国家朱砂平涂 | world-atlas + world-countries |
+| 境外 · 一级行政区 | `r:ISO3:adm1` | 4,413（229 国） | **面**（Natural Earth 10m Admin-1，简化后按国拆分） | 进入国家后按区划着色；已访朱砂，选中高亮 | Natural Earth 10m Admin-1 |
 | 中国 · 省级 | `p:NN` | 34（31 省区市 + 港澳台） | **面**（省级边界，抽稀） | 平面投影，四层着色 | DataV.GeoAtlas + china-division |
 | 中国 · 地市 | `m:NNNN` | 362（337 统计局口径 + 25 港澳台合成） | **面**（地市边界，33 个省级下级文件） | 同上 | 同上 |
 | 中国 · 区县 | `a:NNNNNN` | 3,361（2,978 大陆 + 383 港澳台合成） | **面**（区县边界，329 个地市下级文件，2,728 个要素） | 地图最细着色层 | 同上 |
-| 中国 · 乡镇 / 街道 | `s:NNNNNNNNN` | 41,352 | **名录**：仅有名称与归属，无边界、无坐标 | 不绘制；卡片提示「地图定位到所属区县」 | china-division（国家统计局 2023） |
-| 中国 · 村 / 社区 | `v:NNNNNNNNNNNN` | 620,573 | **名录**：同上 | 同上 | 同上 |
+| 中国 · 乡镇 / 街道 | `s:NNNNNNNNN` | 41,352 | **名录** + 可选边界包：名录全量；边界仅内置杭州市域 163 个 | 进入区县且图层开启时叠加边界、标签，可点击选中；未收录区县仅定位到区县 | china-division + map.ruiduobao.com |
+| 中国 · 村 / 社区 | `v:NNNNNNNNNNNN` | 620,573 | **名录** + 可选边界包：名录全量；内置杭州市域 2,442 个村界（村级点位生成的 Voronoi 示意界） | 同上（村界在乡镇界内裁剪，虚线青色） | china-division + map.ruiduobao.com |
 | 小区（村 / 社区下） | `x:村代码:本地id` | 本机自录 | **名录（自录）**：名称 + 类别 / 建成年份 / 户数 / 详细地址 / 开发商·物业；无边界、无坐标 | 不绘制；选中时高亮所属区县；卡片展示基础字段 | 用户在本机录入，`localStorage` 持久化 |
 
 **口径说明**
@@ -140,6 +142,27 @@ interface RegionIntro {
 - **视觉**：标题前朱砂细框「志」小印；金色左边线与虚线分栏，栏目标签宋体金色，正文 `12.5px / 1.78` 行高、两端对齐；紧凑版字号降一档并收窄栏宽，保持纸面阅读感与既有弹窗 / 卡片体系一致。
 - **维护**：该文件与 `pois.json` 同为项目自带静态内容，`prepare-data` 不重写；新增条目只需在 JSON 中按对应节点 key（`c:ISO3` / `p:NN` / `m:NNNN` / `a:NNNNNN`）补充四项文案。
 
+### 3.3 基层边界叠加（乡镇 / 街道、村 / 社区）
+
+全量 41,352 个乡镇与 620,573 个村仍以名录级入库（无全国公开免费面数据）；在已有名录基础上新增**按区县加载的边界叠加层**：
+
+- **数据文件**：`public/data/geo/towns/{区县6位}.json`（`s:9位` → 名称 + 面）、`public/data/geo/villages/{区县6位}.json`（`v:12位` → 名称 + 面）。当前内置杭州市域 11 个区县（市）：163 个乡镇 / 街道（922 KB）、2,442 个村 / 社区边界面（1.5 MB；杭州市 13 个区县中临平区、钱塘区因来源时点较早无数据；部分新设社区无村点或面积过小未成面）。
+- **生成方式**（`scripts/build-cn-subcounty.mjs`）：乡镇边界取自 map.ruiduobao.com `/vectordata/{12位乡镇代码}.gson`；村点来自该站县级批量包（`village=point`）。该站免费下载不含村级面数据，因此村界由村级点位（按街道 + 村名与统计用 12 位代码匹配）在所属乡镇多边形内做 **Voronoi 裁剪**生成示意界；未找到点位的村不生成面。仅作个人图志显示，不作为权属依据。
+- **加载与渲染**：仅当上下文为区县 / 乡镇 / 村 / 小区时，用 `loadTowns / loadVillages` 按区县代码懒加载；MapView 写入 `town-bounds` / `village-bounds` 两个 GeoJSON source：
+  - `town-bounds-fill`（透明命中层 0.001）、`town-bounds-line`（金色 `#8f6f36` 虚线 `[4,1.8]`，线宽 1.1→2.1）、`town-bounds-label`（Noto Sans Bold，9.2 级起，10.5→12.5px）；
+  - `village-bounds-fill`、`village-bounds-line`（青色 `#2f5d57` 虚线 `[2,1.6]`，线宽 0.8→1.7）、`village-bounds-label`（10.4 级起，9.5→11.5px）。
+- **按层级叠加开关**：右上地图控件新增「乡镇界」「村界」两个 `aria-pressed` 按钮（设置中「区划边界叠加」同源开关，`showTowns` / `showVillages` 持久化到设置）；图层显隐由 `boundaryCounty && 开关 && 数据非空` 共同决定，底图切换 / 每日刷新 / 样式重建时由 `styleEpoch` 重新回填。
+- **拾取与选中**：地图点击优先逐层查询 `village-bounds-fill` → `town-bounds-fill` → 主图层（区县填充），命中后写入 `selectedKey`，卡片展示村 / 乡名称、路径、盖章与日期备注；全部继承既有三态盖章、上卷统计与年份备注逻辑。
+- **界面文案**：探索页底部说明同步改为「已内置边界包的区县（当前为杭州市域）叠加乡镇界 / 村界；其余区县仅定位到区县一层」；乡镇 / 村详情 hint 更新为「边界按区县叠加」。
+
+### 3.4 境外一级行政区（Admin-1）
+
+- **数据**：Natural Earth 10m `ne_10m_admin_1_states_provinces`（4,596 要素，251 个 adm0 代码），筛出与项目 `world/countries.json` 对应的 229 国 **4,413** 个一级行政区（排除中国及已并入中国的台港澳），DP 抽稀（tol 0.008°、minArea 0.00008、3 位小数），输出 `public/data/world-admin1/{ISO3}.json` 与 `index.json`（ISO3 → 要素数），合计 7.0 MB。要素属性：`k`（`r:ISO3:code`）、`n`（中文名，`name_zh` 优先）、`e`（英文名，非中文时）。
+- **层级规则**：`Level` 增加 `region`（一级行政区，排在国家之后）；`fullChain('r:JPN:…') = [r:…, c:JPN]`；`ctxPathFor` 返回 `[c:JPN, r:…]`；`loadAdmin1Index()` 随启动加载（小索引），世界列表对 `index[iso3] > 0` 的国家启用 `canDrill`，点击进入国家上下文。
+- **按需加载与展示**：进入有数据的外国国家时，`Explorer` 用 `loadAdmin1(iso3)` 拉取该国文件并注册名册（所属路径为国家名），列出各行（名称 + 英文名 + 三态盖章圆钮）；`MapView` 同步加载并把 source `admin1` 写入领土层，`layerMode='admin1'` 时显示 `admin1-fill` / `admin1-line`（复用足迹着色 + 选中高亮）与 `admin1-label`（3.8 级起）；境外国家继续保持球体投影，仅中国语境切平面。
+- **盖章与统计**：`FocusCard` 支持境外一级的盖章、日期与备注；给一级行政区盖章会经 `fullChain` 自动点亮其所属国家；左侧统计第三行在存在时显示「境外一级 n」。境外一级本身不提供下级（无 Admin-2）；没有 Admin-1 数据的国家退回原有国家级单行卡片。
+- **搜索**：境外一级暂不写入启动搜索索引（保持启动包体小）；可通过国家名进入后在列表浏览。
+
 ---
 
 ## 4. 地图渲染方案
@@ -160,6 +183,9 @@ interface RegionIntro {
 | `pois` | 72 处地标 / 名胜（本地 `pois.json`） | 三级缩放：tier0 世界级 1.3+、tier1 国家级 2.8+、tier2 地方级 5.2+ |
 | `labels` | 已点亮省 / 市 / 区县注记点（React 按 `lit` + `centers.json` 生成） | 省 3.2+（粗体 11.5→14.5px）、市 5.2+、县 7.6+ |
 | `world`（附加层） | 同 `world` source | `china-border-line`：中国视图下加粗国界描边 |
+| `admin1` | 当前境外国家的一级行政区（`world-admin1/{ISO3}.json`） | 境外国家 / 一级上下文：`admin1-fill` + `admin1-line` + `admin1-label` |
+| `town-bounds` | 当前区县的乡镇 / 街道边界（内置杭州市域） | 区县及以下且 `showTowns`：填充命中层 + 金色虚线 + 乡镇标签 |
+| `village-bounds` | 当前区县的村 / 社区边界（Voronoi 示意界） | 区县及以下且 `showVillages`：填充命中层 + 青色虚线 + 村标签 |
 
 **同一时刻只显示最细一层填充**，其余层只保留外轮廓线；切换靠 `setLayoutProperty('visibility')`，不使用叠色，避免半透明叠加失真。
 
@@ -212,10 +238,29 @@ interface RegionIntro {
 - 细节层全部复用 `installOverlays`（底图切换 / 自动刷新时随样式重建；`setStyleEpoch` 触发 `labels` 回填）；地形安装包 try/catch，离线或样式不支持时静默跳过；`labels` 数据量 = 点亮节点数（演示数据 60+），无全量 62 万村注记压力。
 - 离线场景：底图 / 地形 / 字形请求失败仅缺对应视觉，其余（水系本地、POI 本地、边界、交互）不受影响。
 
+
+### 4.2 离线底图与地图资源读取
+
+- **协议改写**：所有 OpenFreeMap 样式在进入 MapLibre 前由 `rewriteStyleToOffline` 改写：`glyphs`、`sprite`、source `url`（TileJSON）以及 `tiles` 模板由 `https://tiles.openfreemap.org/…` 改为 `ofm://tiles.openfreemap.org/…`；TileJSON 响应中的 `tiles` 也同步改写为 `ofm://`。
+- **自定义协议处理**（`src/lib/offline.ts`）：`ensureOfflineProtocol()` 调用 MapLibre `addProtocol('ofm', …)`；对每个请求先 `caches.open('xingji-basemap-v1').match(原 https URL)`，命中即按请求类型返回（`arrayBuffer` / JSON / `ImageBitmap`）；未命中且在线则回退网络，离线则抛出「离线底图读取失败」。Worker 中的 `ofm://` 请求按 MapLibre 协议回传到主线程处理。
+- **样式读取**：`fetchStyleSmart(url, fresh)` —— 普通加载优先缓存，无缓存联网取并仅在有离线包时回写；每日更新 `fresh=true` 强制 `cache:'no-store'` 取最新样式，网络失败返回 `null`（不写日期，下个触发点重试）；离线或失败且无缓存时 MapView 回退内置纸面 `FALLBACK_STYLE`（glyphs 同样走 `ofm://`）。
+- **离线包生成**：设置 → 离线底图，选择范围（当前视野 / 中国 / 世界）与细节（概览 / 标准 / 细致；按范围确定 zoom 区间，瓦片数上限 1600），预估显示瓦片数与体积（按缩放级分档估算）。下载步骤：
+  1. 取当前底图样式（`BASEMAP_STYLE_URL[basemap]`）与 `https://tiles.openfreemap.org/planet` TileJSON，写入缓存；
+  2. 缓存雪碧图 4 件（`.json/.png/@2x.json/@2x.png`）与 3 套字体的 ASCII 字形（0–255）；
+  3. 按 bbox + zoom 展开 `(z,x,y)`，用 TileJSON 的版本化模板并发 6 路抓取 `.pbf` 写入缓存（404 跳过、失败重试一次，统计成功数 / 字节 / 失败数 / 进度）；
+  4. 完成后写清单 `localStorage['xingji.offline.pack.v1']`（范围、zoom、瓦片数、字节、更新时间等）。
+  支持取消（AbortController，已写入缓存保留）与删除（`caches.delete` + 清空清单）；弹窗内实时进度条、离线 / 在线按钮禁用与错误提示。
+- **离线浏览**：安装离线包后断网，切换底图或重载样式时读取缓存中的样式、TileJSON、雪碧图与实际下载过的瓦片，底图在无网络下照常绘制；未下载范围 / 细节的瓦片缺失，中文标注因只缓存 ASCII 字形可能缺省；地形晕渲未纳入离线包（在线时正常，离线自动跳过）。
+- **每日自动更新（替代原间隔刷新）**：`refreshEnabled` 开启后，`MapView` 在就绪、每分钟定时器与 `online` 事件三个时机尝试执行；仅当 `navigator.onLine` 且 `refreshLastDate !== 本地今日` 时联网拉取最新底图样式（`fresh=true`），更新缓存样式（若有离线包）并 `setStyle` 重绘，然后写入 `refreshLastDate / refreshLastAt`。当天已执行后同日再联网 / 重开页面都不重复；跨到次日后的首个联网时机再执行。纸面底图无需下载，直接记当日完成。运行态次数由 `useRefreshStatus` 统计（不持久化）。
+
+---
+
 ## 5. 数据管线
 
 ```
-npm run prepare-data   →  scripts/prepare-data.mjs  →  public/data/   (36 MB)
+npm run prepare-data          →  scripts/prepare-data.mjs          →  public/data/   (36 MB)
+npm run prepare-world-admin1  →  scripts/prepare-world-admin1.mjs  →  public/data/world-admin1/ (7 MB)
+npm run build-cn-subcounty    →  scripts/build-cn-subcounty.mjs    →  public/data/geo/towns|villages/ (2.4 MB)
   输入：china-division（npm，五级区划 2023）
         DataV.GeoAtlas（缓存于 .cache/datav，缺失自动下载）
         world-atlas countries-110m + world-countries
@@ -239,8 +284,11 @@ npm run prepare-data   →  scripts/prepare-data.mjs  →  public/data/   (36 MB
 | `pois.json` | 72 处地标 / 名胜（name / cat / lng / lat / tier；tier 0–2），人工整理 | 8 KB |
 | `intros.json` | 104 条地域介绍（key → geo / history / resources / culture），人工整理 | 60 KB |
 | `world/countries.json` | 247 国：ISO3、数字码、中英文名、大洲、旗帜 | 28 KB |
+| `world-admin1/index.json` 与 `{ISO3}.json` | 229 国 4,413 个境外一级行政区（GeoJSON，简化） | 7.0 MB |
+| `geo/towns/{区县6}.json` | 杭州市域 11 个区县（市） 163 个乡镇 / 街道边界 | 922 KB |
+| `geo/villages/{区县6}.json` | 杭州市域 11 个区县（市） 2,442 个村 / 社区边界（Voronoi 示意界） | 1.5 MB |
 
-**分片加载**：启动只取 `meta`、`provinces`、`world`、两份静态边界、`search-index`、`centers`、`water`、`pois`、`intros`（合计约 2.4 MB 未压缩）；进入某层级才拉 `cities/{p}.json` 或 `chunks/{key}.json` 与对应边界（几十至几百 KB）。所有加载经模块级 Promise 缓存去重，并即时写入内存名册（key → 名称 / 所属路径 / 完整路径），供卡片、面包屑、盖章使用。
+**分片加载**：启动只取 `meta`、`provinces`、`world`、两份静态边界、`search-index`、`centers`、`water`、`pois`、`intros`、`world-admin1/index.json`（合计约 2.4 MB 未压缩）；境外一级、基层边界与区县 / 地市边界均按需拉取；进入某层级才拉 `cities/{p}.json` 或 `chunks/{key}.json` 与对应边界（几十至几百 KB）。所有加载经模块级 Promise 缓存去重，并即时写入内存名册（key → 名称 / 所属路径 / 完整路径），供卡片、面包屑、盖章使用。
 
 **搜索排序**：匹配分（完全相等 < 前缀 < 拼音词前缀 < 前缀 / 汉字包含 < 拼音串包含）→ 权重（省级 5；直辖市/省会/计划单列/苏州/东莞 3；其他地市 2；其余区县 1；国家 2）→ 层级 → 名称长度。权重解决「`xihu` 同时命中本溪溪湖区与杭州西湖区」的问题。当前已加载分片的街道 / 村会并入本地检索（只做汉字匹配）。
 
@@ -272,17 +320,30 @@ npm run prepare-data   →  scripts/prepare-data.mjs  →  public/data/   (36 MB
 | `homeView` | `world`（默认）/ `china` | 下次打开生效：App 就绪后首次按偏好 `navigate([c:CHN])` | App |
 | `pinVisited` | `false`（默认） | 立即：Explorer 在每个分组内把已点亮（含上卷）条目稳定置顶 | Explorer |
 | `sealAnimation` | `true`（默认） | 立即：关闭时盖章改走顶部简洁提示（`.mini-toast`），不播压印动画 | SealToast |
-| `refreshEnabled` | `false`（默认） | 立即：开启后启动定时器；关闭即清除 | MapView |
-| `refreshIntervalSec` | `300`（默认，15–86400 秒） | 立即：重建定时器按新间隔计时 | MapView |
+| `showTowns` | `true`（默认） | 立即：进入区县后叠加乡镇 / 街道边界（需边界包与已加载） | MapView / Explorer |
+| `showVillages` | `true`（默认） | 立即：进入区县后叠加村 / 社区边界（需边界包与已加载） | MapView / Explorer |
+| `refreshEnabled` | `false`（默认） | 每日一次自动更新开关；开启后按本地自然日最多执行一次 | MapView |
+| `refreshLastDate` | `null`（本地日期 YYYY-MM-DD） | 执行成功后写入；当天已执行则不再重复 | MapView / SettingsDialog |
+| `refreshLastAt` | `null`（时间戳） | 记录最近一次执行时间，用于显示 | SettingsDialog |
 
-- **联网时自动刷新地图**：
-  - **触发条件**：定时器每个间隔触发一次，仅在 `navigator.onLine === true` 时执行；离线期间照常走时但跳过本次、不发任何网络请求，也不重置计时；`online` 事件恢复后仍按同一间隔继续（不额外抢先刷新）。`navigator.onLine` 只是启发式判断，实际请求失败时 `loadStyleFor` 会回退纸面，不影响后续周期。
-  - **刷新动作**：`loadStyleFor(当前底图)` → `map.setStyle(style, { diff: false })` → `style.load` 里按当前视图恢复投影、`installOverlays()` 重装 source / 图层 → `styleEpoch` 驱动边界数据、显隐、投影、要素状态整体回填；镜头位置不动，足迹、小区、选中卡片与底图选择均保持。并发保护：上一轮未结束或地图已销毁时跳过本次。
-  - **频率自定义**：预设 1 / 5 / 15 / 30 分钟 + 自定义输入（15–86400 整数秒）。合法即存即生效；非法（过小、过大、空）显示行内错误且不落盘，失焦自动回退为已保存值；「恢复默认」还原为关闭 + 300 秒。
-  - **配置展示**：设置项下方常显 `当前配置：已开启 · 每 300 秒（5 分钟）刷新一次` 或 `当前配置：已关闭，不会自动刷新地图`；离线时追加 `· 当前离线，暂不刷新`；副行按状态显示「尚无自动刷新记录 / 离线中不触发刷新 / 上次自动刷新 HH:MM:SS · 已自动刷新 N 次」（运行态 `useRefreshStatus`，不持久化，重载归零）。
+- **每日自动更新（替代原间隔刷新）**：
+  - **触发条件**：仅当开关开启、`navigator.onLine === true` 且 `refreshLastDate !== 本地今日` 时执行；在就绪、`online` 事件与每分钟定时器三个时机检查（离线跳过不记日期；跨日后的首个联网时机执行）。当天成功后写入 `refreshLastDate / refreshLastAt`，同日再联网 / 重开页面都不重复；次日再按同样规则执行。原有 `refreshIntervalSec` 字段在 v2 迁移中自动丢弃。
+  - **更新动作**：`fetchStyleSmart(url, {fresh:true})` 联网取最新底图样式（失败不记日期）→ 若已有离线包则更新缓存样式 → `map.setStyle(rewriteStyleToOffline(style), {diff:false})` 经 `style.load` 恢复投影、重装图层并回填数据/要素状态；镜头位置不动；纸面底图直接记当日完成。
+  - **配置展示**：设置项标题「联网时自动更新地图（每日一次）」；副标题常显 `当前配置：已开启 · 每天最多自动检查并下载一次新地图或更新数据` 或已关闭；状态行显示「今日已执行（HH:MM:SS）· 当天再次联网不重复，明天再检查」/「今日尚未检查：联网后将自动检查并下载一次」/ 离线提示；运行态次数 `useRefreshStatus` 只统计本次打开。
 - **入口**：左栏页脚最左「⚙ 设置」（`.foot-link`），title 提示内容范围；打开后焦点移入弹窗，`Esc` / 点遮罩 / 「完成」关闭（弹窗自行处理 Esc，全局 Esc 不抢）。
 - **反馈**：即改即存（无「保存」按钮）；弹窗底部「✓ 已保存到本机」每次改动重播高亮提示；底图切换在弹窗背后实时重绘；「恢复默认」触发顶部提示 `已恢复默认设置` 并禁用自身（已是默认时）。
 - **兼容**：设置 store 与足迹 store 互不依赖；旧版本地存档无需迁移，无设置键时使用默认值。
+
+
+### 6.2 离线底图缓存
+
+- **存储**：Cache Storage `xingji-basemap-v1` 存原始响应（样式、TileJSON、瓦片 `.pbf`、雪碧图、ASCII 字形）；`localStorage['xingji.offline.pack.v1']` 存离线包清单（`scope/detail/bounds/minZoom/maxZoom/tiles/bytes/failed/createdAt/updatedAt`）。清除离线包即 `caches.delete` 并清空清单。
+- **读取**：MapLibre 资源一律先改写为 `ofm://` 经 `addProtocol` 查缓存，命中即用；未命中且在线回退网络；离线则报错并在 UI 中以缺失提示体现。样式加载同样缓存优先，`paper` 或异常回退内置纸面。
+- **界面**：设置 → 离线底图：范围（当前视野 / 中国 / 世界）、细节（概览 / 标准 / 细致）、预估瓦片数与体积、当前离线包摘要、下载进度条（阶段、完成数/总数、字节）、取消 / 删除按钮；离线时「生成并下载」按钮禁用并提示；下载中禁用范围与细节切换。当前底图为 `paper` 时提示无需下载。
+- **边界**：离线包只缓存底图资源；应用壳、行政边界、足迹数据来自本地静态文件 / localStorage；离线包不包含地形 DEM 与 CJK 字库（中文标注可能缺省），切换未缓存的底图样式会回退纸面；完整离线浏览需在联网时先生成对应范围与细节的离线包，并在同一浏览器配置下使用。
+
+
+---
 
 ## 7. 技术栈与目录
 
@@ -327,16 +388,18 @@ npm run prepare-data   →  scripts/prepare-data.mjs  →  public/data/   (36 MB
 
 ## 9. 已知限制
 
-1. **底图与地形需联网**：OpenFreeMap 瓦片 / 样式与 AWS 地形 DEM 为在线资源；离线时回退纯色纸面并跳过地形晕渲，边界、水系、地标、盖章仍可用；离线时网络字体不可得，地图注记文字自动缺省。离线瓦片包未纳入本版本。
-2. **境外仅到国家级**：不提供境外下级区划；所选国家仅高亮轮廓与盖章。
-3. **乡镇 / 村 / 小区无坐标**：不参与「最北/最南/最东/最西」类空间极值（本版亦未实现该统计）；地图定位到所属区县。
+1. **底图与地形需联网（或使用离线包）**：OpenFreeMap 瓦片 / 样式与 AWS 地形 DEM 为在线资源；未下载离线包时离线回退纯色纸面并跳过地形晕渲。离线包仅缓存生成时所在底图样式、指定范围 / 细节的瓦片、雪碧图与 ASCII 字形，未覆盖范围瓦片与中文标注字形可能缺失，地形不纳入离线包。
+2. **境外层级**：已支持 229 国的一级行政区（Natural Earth Admin-1，4,413 个），按需加载并可列表 / 地图着色 / 盖章；不提供境外二级（Admin-2），部分国家 / 地区无 Admin-1 数据。
+3. **基层边界覆盖范围**：乡镇 / 街道、村 / 社区全量名录可盖章；地图边界叠加仅内置杭州市域 11 个区县（市）（163 乡镇、2,442 村），临平 / 钱塘等新区缺失；村界为村点生成的 Voronoi 示意界，非实测行政界线，不得作为权属依据；其余区县不绘制基层边界，仍定位到所属区县。
 4. **小区仅本地自录**：全国无公开小区名录可打包，故不含任何预置小区；换设备 / 多人共享需靠导出导入 JSON。同一村下可同名录入，暂无查重与排序自定义。
-5. **村级检索范围**：全量 62 万村名不入启动索引；仅在已展开的区县分片内可搜。国家 / 省 / 市 / 区县始终可拼音检索。
+5. **村级检索范围**：全量 62 万村名不入启动索引；仅在已展开的区县分片内可搜。国家 / 省 / 市 / 区县始终可拼音检索；境外一级行政区暂不进入全局搜索索引。
 6. **边界年份口径**：目录为统计局 2023 年代码；DataV 边界为高德现行区划，个别近年撤并（如部分区县改名 / 拆分）可能与名录存在细微出入。
 7. **地图合规**：DataV 边界按其原始口径处理；本项目定位为本地个人工具，如需在中国境内公开发布地图服务，请自行完成审图号等合规评估。
 8. **单设备**：依赖浏览器 `localStorage`（约 5 MB 上限，本产品数据量远低于此）；换设备用导出 / 导入 JSON。
 9. **浏览器要求**：需支持 WebGL2 的桌面浏览器（Chrome / Edge / Firefox / Safari 近两年版本）。
 10. **地域介绍收录范围**：人工整理仅覆盖 104 个重点地区（中国、34 个省级行政区、28 个地市、12 个区县、29 个国家），未收录地区不显示该区块；乡镇 / 村 / 小区层级不设介绍；文案为静态内容，不随区划调整自动更新。
+11. **每日自动更新范围**：每个本地自然日最多执行一次，仅刷新当前底图样式并更新地图 / 缓存样式；不更新静态区划数据与离线瓦片本体；网络失败不记当日完成、下个触发点重试。
+12. **离线包单配置**：同一 Cache Storage 只保留当前一个离线包清单，重新生成会覆盖旧清单但旧缓存文件仍占用空间，如需彻底清理请先「删除离线包」。
 
 ---
 
@@ -344,9 +407,9 @@ npm run prepare-data   →  scripts/prepare-data.mjs  →  public/data/   (36 MB
 
 - 照片 EXIF 批量导入（读取拍摄时间与 GPS → 离线点到区县 / 村镇映射）与 GPX / KML 轨迹导入。
 - 移动端（Capacitor 套壳 + 原生相册权限，复用 `src/lib` 与数据管线）。
-- 离线底图包 / 自选瓦片源；年度回顾与分享卡片导出。
+- 离线底图包导出 / 导入、自选瓦片源与全国基层边界包；年度回顾与分享卡片导出。
 - 极值统计（最北 / 最南 / 最东 / 最西）与连续旅行天数。
-- 境外二级区划（按需引入 Natural Earth Admin-1）。
+- 境外二级区划（ADM2，按需引入 geoBoundaries / Natural Earth）；境外一级加入搜索索引。
 
 ---
 
@@ -358,3 +421,6 @@ npm run prepare-data   →  scripts/prepare-data.mjs  →  public/data/   (36 MB
 - **世界国界**：[world-atlas](https://github.com/topojson/world-atlas)（Natural Earth 110m，公有领域）；[world-countries](https://github.com/mledoze/countries)（ODbL）。
 - **底图瓦片**：[OpenFreeMap](https://openfreemap.org/) / © OpenStreetMap contributors（ODbL）。
 - **地域介绍**：`public/data/intros.json`，项目人工整理（AGPL-3.0-or-later）；表述以公开通识为准，仅供旅行图志阅读参考。
+- **境外一级行政区**：[Natural Earth](https://www.naturalearthdata.com/) 10m Admin-1 states/provinces（公有领域），经 DP 抽稀并按国拆分。
+- **基层边界**：[map.ruiduobao.com](https://map.ruiduobao.com/)（锐多宝）乡镇边界与村级点位；该站数据声明仅供学术研究、教育学习等非商业用途，村界为本项目基于村点生成的 Voronoi 示意界。
+- **离线底图缓存**：运行时从 OpenFreeMap（ODbL）下载底图样式 / 瓦片 / 字形并仅保存在本机浏览器 Cache Storage。

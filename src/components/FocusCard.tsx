@@ -11,6 +11,7 @@ export default function FocusCard() {
   const select = useUI((s) => s.select);
   const ctxKeys = useUI((s) => s.ctxKeys);
   const meta = useBootStore((s) => s.meta);
+  const admin1Index = useBootStore((s) => s.admin1Index);
   const update = useTrips((s) => s.update);
   const visits = useTrips((s) => s.visits);
   const xiaoqu = useTrips((s) => s.xiaoqu);
@@ -24,7 +25,9 @@ export default function FocusCard() {
   const visit = visits[key];
   const exact = !!visit;
   const isLit = lit.has(key);
-  const hasChildren = key === CHINA || lvl === 'province' || lvl === 'city' || lvl === 'county' || lvl === 'town';
+  const isNonCnCountry = key.startsWith('c:') && key !== CHINA;
+  const hasAdmin1 = isNonCnCountry && (admin1Index[codeOf(key)] ?? 0) > 0;
+  const hasChildren = key === CHINA || hasAdmin1 || lvl === 'province' || lvl === 'city' || lvl === 'county' || lvl === 'town';
   // 已经处在目标上下文里时不再显示"深入下级"
   const canDrill = hasChildren && ctxPathFor(key, meta.special).join('/') !== ctxKeys.join('/');
   const title = node?.name ?? codeOf(key);

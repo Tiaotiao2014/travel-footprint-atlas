@@ -3538,3 +3538,313 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     transition-duration: 0.01ms;
   }
 }
+
+/* ==========================================================================
+   区划边界图层 / 每日更新 / 离线底图
+   ========================================================================== */
+
+.layer-group .layer-toggle {
+  padding: 8px 11px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+
+.layer-group .layer-toggle.is-active {
+  background: var(--gold);
+  color: #fff9ec;
+}
+
+.sw-town,
+.sw-village {
+  height: 0;
+  width: 13px;
+  border: 0;
+  border-top: 1.5px dashed var(--gold);
+  border-radius: 0;
+  background: transparent;
+}
+
+.sw-village {
+  border-top-color: var(--teal);
+}
+
+/* 设置：边界开关小胶囊 */
+
+.st-toggle-pair {
+  flex: none;
+  display: inline-flex;
+  gap: 6px;
+}
+
+.st-chip {
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+  background: rgba(255, 252, 246, 0.62);
+  font-family: var(--serif);
+  font-weight: 600;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.st-chip:hover {
+  border-color: var(--seal);
+  color: var(--seal-deep);
+}
+
+.st-chip.is-on {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: #fff9ec;
+}
+
+/* 离线底图区块 */
+
+.st-offline {
+  margin-top: 9px;
+  padding: 10px 12px 11px;
+  background: rgba(168, 133, 74, 0.075);
+  border-left: 2px solid var(--gold);
+  border-radius: 2px;
+}
+
+.st-offline-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px 10px;
+}
+
+.st-offline-est {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+
+.st-offline-est b {
+  color: var(--ink);
+}
+
+.st-offline-empty {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--ink-3);
+}
+
+.st-progress {
+  margin-top: 9px;
+}
+
+.st-progress-text {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11px;
+  letter-spacing: 0.03em;
+  color: var(--ink-2);
+}
+
+.st-progress-bar {
+  height: 6px;
+  margin-top: 5px;
+  overflow: hidden;
+  background: rgba(33, 29, 23, 0.12);
+  border-radius: 3px;
+}
+
+.st-progress-bar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--gold), var(--seal));
+  transition: width 0.15s linear;
+}
+
+.st-offline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.st-offline-actions .btn {
+  min-height: 30px;
+  padding: 0 11px;
+  font-size: 12px;
+}
+
+/* 窄屏 */
+
+@media (max-width: 1180px) {
+  .layer-group .layer-toggle {
+    padding: 6px 9px;
+    font-size: 11px;
+  }
+
+  .st-offline-line {
+    gap: 6px;
+  }
+}
+
+/* ==========================================================================
+   区划边界图层 / 每日更新 / 离线底图
+   ========================================================================== */
+
+.layer-group .layer-toggle {
+  padding: 8px 11px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+
+.layer-group .layer-toggle.is-active {
+  background: var(--gold);
+  color: #fff9ec;
+}
+
+.sw-town,
+.sw-village {
+  height: 0;
+  width: 13px;
+  border: 0;
+  border-top: 1.5px dashed var(--gold);
+  border-radius: 0;
+  background: transparent;
+}
+
+.sw-village {
+  border-top-color: var(--teal);
+}
+
+/* 设置：边界开关小胶囊 */
+
+.st-toggle-pair {
+  flex: none;
+  display: inline-flex;
+  gap: 6px;
+}
+
+.st-chip {
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+  background: rgba(255, 252, 246, 0.62);
+  font-family: var(--serif);
+  font-weight: 600;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.st-chip:hover {
+  border-color: var(--seal);
+  color: var(--seal-deep);
+}
+
+.st-chip.is-on {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: #fff9ec;
+}
+
+/* 离线底图区块 */
+
+.st-offline {
+  margin-top: 9px;
+  padding: 10px 12px 11px;
+  background: rgba(168, 133, 74, 0.075);
+  border-left: 2px solid var(--gold);
+  border-radius: 2px;
+}
+
+.st-offline-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px 10px;
+}
+
+.st-offline-est {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+
+.st-offline-est b {
+  color: var(--ink);
+}
+
+.st-offline-empty {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--ink-3);
+}
+
+.st-progress {
+  margin-top: 9px;
+}
+
+.st-progress-text {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11px;
+  letter-spacing: 0.03em;
+  color: var(--ink-2);
+}
+
+.st-progress-bar {
+  height: 6px;
+  margin-top: 5px;
+  overflow: hidden;
+  background: rgba(33, 29, 23, 0.12);
+  border-radius: 3px;
+}
+
+.st-progress-bar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--gold), var(--seal));
+  transition: width 0.15s linear;
+}
+
+.st-offline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.st-offline-actions .btn {
+  min-height: 30px;
+  padding: 0 11px;
+  font-size: 12px;
+}
+
+/* 窄屏 */
+
+@media (max-width: 1180px) {
+  .layer-group .layer-toggle {
+    padding: 6px 9px;
+    font-size: 11px;
+  }
+
+  .st-offline-line {
+    gap: 6px;
+  }
+}

@@ -18,28 +18,28 @@ export interface Settings {
   sealAnimation: boolean;
   /** 每一级列表中把已盖章 / 因上下级点亮的条目置顶 */
   pinVisited: boolean;
-  /** 联网时按固定间隔自动刷新地图 */
+  /** 进入区县及以下时叠加显示乡镇 / 街道边界 */
+  showTowns: boolean;
+  /** 进入区县及以下时叠加显示村 / 社区边界 */
+  showVillages: boolean;
+  /** 联网时每日自动检查并更新地图（每天最多一次） */
   refreshEnabled: boolean;
-  /** 自动刷新间隔（秒），15–86400 */
-  refreshIntervalSec: number;
+  /** 上次自动检查的本地日期（YYYY-MM-DD） */
+  refreshLastDate: string | null;
+  /** 上次自动检查的时间戳 */
+  refreshLastAt: number | null;
 }
-
-export const REFRESH_INTERVAL_MIN = 15;
-export const REFRESH_INTERVAL_MAX = 86400;
-export const REFRESH_PRESETS: Array<{ sec: number; label: string }> = [
-  { sec: 60, label: '1 分钟' },
-  { sec: 300, label: '5 分钟' },
-  { sec: 900, label: '15 分钟' },
-  { sec: 1800, label: '30 分钟' },
-];
 
 export const DEFAULT_SETTINGS: Settings = {
   basemap: 'positron',
   homeView: 'world',
   sealAnimation: true,
   pinVisited: false,
+  showTowns: true,
+  showVillages: true,
   refreshEnabled: false,
-  refreshIntervalSec: 300,
+  refreshLastDate: null,
+  refreshLastAt: null,
 };
 
 export const BASEMAP_OPTIONS: Array<{ id: BasemapId; name: string; desc: string }> = [
@@ -57,13 +57,14 @@ export const BASEMAP_STYLE_URL: Record<BasemapId, string | null> = {
 };
 
 const BASEMAP_IDS: BasemapId[] = ['positron', 'liberty', 'bright', 'paper'];
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-function sanitizeInterval(raw: unknown): number {
-  const n = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw) : NaN;
-  if (!Number.isFinite(n)) return DEFAULT_SETTINGS.refreshIntervalSec;
-  const v = Math.round(n);
-  if (v < REFRESH_INTERVAL_MIN || v > REFRESH_INTERVAL_MAX) return DEFAULT_SETTINGS.refreshIntervalSec;
-  return v;
+/** 本地日历日期（YYYY-MM-DD）；自动刷新按本地自然日计算，每天最多一次 */
+export function localDateKey(d: Date = new Date()): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
 }
 
 function sanitizeSettings(raw: unknown): Settings {
@@ -73,8 +74,14 @@ function sanitizeSettings(raw: unknown): Settings {
     homeView: r.homeView === 'china' || r.homeView === 'world' ? r.homeView : DEFAULT_SETTINGS.homeView,
     sealAnimation: typeof r.sealAnimation === 'boolean' ? r.sealAnimation : DEFAULT_SETTINGS.sealAnimation,
     pinVisited: typeof r.pinVisited === 'boolean' ? r.pinVisited : DEFAULT_SETTINGS.pinVisited,
+    showTowns: typeof r.showTowns === 'boolean' ? r.showTowns : DEFAULT_SETTINGS.showTowns,
+    showVillages: typeof r.showVillages === 'boolean' ? r.showVillages : DEFAULT_SETTINGS.showVillages,
     refreshEnabled: typeof r.refreshEnabled === 'boolean' ? r.refreshEnabled : DEFAULT_SETTINGS.refreshEnabled,
-    refreshIntervalSec: sanitizeInterval(r.refreshIntervalSec),
+    refreshLastDate: typeof r.refreshLastDate === 'string' && DATE_RE.test(r.refreshLastDate) ? r.refreshLastDate : null,
+    refreshLastAt:
+      typeof r.refreshLastAt === 'number' && Number.isFinite(r.refreshLastAt) && r.refreshLastAt > 0
+        ? r.refreshLastAt
+        : null,
   };
 }
 
@@ -97,8 +104,10 @@ export const useSettings = create<SettingsState>()(
     }),
     {
       name: 'xingji.settings.v1',
-      version: 1,
+      version: 2,
       partialize: (s) => ({ settings: s.settings }),
+      // v1 → v2：按天更新保留原开关，旧 interval 字段由 sanitize 丢弃；其余偏好原样保留
+      migrate: (persisted) => persisted as { settings: Settings },
       merge: (persisted, current) => ({
         ...current,
         settings: sanitizeSettings((persisted as { settings?: unknown } | undefined)?.settings),
@@ -112,24 +121,29 @@ export function getSettings(): Settings {
   return useSettings.getState().settings;
 }
 
-/** 自动刷新的运行态（不持久化）：供设置面板显示上次刷新时间与次数 */
+/** 记录当天已完成自动检查（写入设置并持久化） */
+export function markDailyRefreshDone(at: number = Date.now()): void {
+  const s = getSettings();
+  useSettings.setState({
+    settings: {
+      ...s,
+      refreshLastDate: localDateKey(new Date(at)),
+      refreshLastAt: at,
+    },
+  });
+}
+
+/** 自动刷新的运行态（不持久化）：供设置面板显示上次执行与次数 */
 interface RefreshStatus {
   lastAt: number | null;
   count: number;
-  markRefreshed(): void;
+  markRefreshed(at?: number): void;
 }
 
 export const useRefreshStatus = create<RefreshStatus>((set) => ({
   lastAt: null,
   count: 0,
-  markRefreshed() {
-    set((s) => ({ lastAt: Date.now(), count: s.count + 1 }));
+  markRefreshed(at = Date.now()) {
+    set((s) => ({ lastAt: at, count: s.count + 1 }));
   },
 }));
-
-/** 把秒数格式化成设置面板里的可读写法，如 300 → "300 秒（5 分钟）" */
-export function formatInterval(sec: number): string {
-  if (sec % 60 === 0) return `${sec} 秒（${sec / 60} 分钟）`;
-  if (sec > 60) return `${sec} 秒（${Math.floor(sec / 60)} 分 ${sec % 60} 秒）`;
-  return `${sec} 秒`;
-}

@@ -15,6 +15,7 @@ function Stats() {
   const xiaoquTotal = useTrips((s) => Object.keys(s.xiaoqu).length);
   const counts = useMemo(() => {
     let country = 0;
+    let region = 0;
     let province = 0;
     let city = 0;
     let county = 0;
@@ -25,6 +26,9 @@ function Stats() {
       switch (k[0]) {
         case 'c':
           country += 1;
+          break;
+        case 'r':
+          region += 1;
           break;
         case 'p':
           province += 1;
@@ -46,7 +50,7 @@ function Stats() {
           break;
       }
     }
-    return { country, province, city, county, town, village, xiaoqu };
+    return { country, region, province, city, county, town, village, xiaoqu };
   }, [lit]);
 
   const cells: Array<[string, number, number]> = [
@@ -80,6 +84,11 @@ function Stats() {
           小区 <b>{fmt(counts.xiaoqu)}</b>
           {xiaoquTotal > counts.xiaoqu ? ` / 已录 ${fmt(xiaoquTotal)}` : ''}
         </span>
+        {counts.region > 0 && (
+          <span title="已盖章的境外一级行政区（Natural Earth Admin-1）">
+            境外一级 <b>{fmt(counts.region)}</b>
+          </span>
+        )}
       </div>
     </div>
   );

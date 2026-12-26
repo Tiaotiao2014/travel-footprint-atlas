@@ -221,6 +221,18 @@ export function registerChunk(chunk: Chunk) {
   registerNodes(entries);
 }
 
+/** 注册境外一级行政区名册：所属路径为所在国家名称 */
+function registerAdmin1Nodes(iso3: string, fc: FeatureCollection) {
+  const countryName = nameOf('c:' + iso3) || iso3;
+  const entries: Array<[string, string, string]> = [];
+  for (const f of fc.features) {
+    const k = f.properties?.k;
+    const n = f.properties?.n;
+    if (typeof k === 'string' && typeof n === 'string' && n) entries.push([k, n, countryName]);
+  }
+  registerNodes(entries);
+}
+
 function registerSearchIndex(list: SearchEntry[]) {
   const entries: Array<[string, string, string]> = [];
   for (const e of list) {
@@ -277,6 +289,25 @@ export const loadCenters = (): Promise<CentersMap> => getJson<CentersMap>('regio
 export const loadWater = (): Promise<WaterData> => getJson<WaterData>('geo/water.json');
 
 export const loadPois = (): Promise<Poi[]> => getJson<Poi[]>('pois.json');
+
+/** 当前区县的乡镇 / 街道边界（未内置则返回 null） */
+export const loadTowns = (county6: string): Promise<FeatureCollection | null> =>
+  getJsonOptional<FeatureCollection>(`geo/towns/${county6}.json`);
+
+/** 当前区县的村 / 社区边界（未内置则返回 null） */
+export const loadVillages = (county6: string): Promise<FeatureCollection | null> =>
+  getJsonOptional<FeatureCollection>(`geo/villages/${county6}.json`);
+
+/** 境外一级行政区索引：{ ISO3: 要素数 } */
+export const loadAdmin1Index = (): Promise<Record<string, number>> =>
+  getJson<Record<string, number>>('world-admin1/index.json');
+
+/** 按国家按需加载境外一级行政区边界；无数据返回 null */
+export const loadAdmin1 = (iso3: string): Promise<FeatureCollection | null> =>
+  getJsonOptional<FeatureCollection>(`world-admin1/${iso3}.json`).then((fc) => {
+    if (fc) registerAdmin1Nodes(iso3, fc);
+    return fc;
+  });
 
 /** 地域介绍（按节点 key 索引，人工整理） */
 export const loadIntros = (): Promise<Record<string, RegionIntro>> =>

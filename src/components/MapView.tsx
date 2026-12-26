@@ -10,7 +10,7 @@ import {
 } from 'maplibre-gl';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { loadCountyGeo, loadPrefGeo, type FeatureCollection, type Poi } from '../lib/data';
+import { loadAdmin1, loadCountyGeo, loadPrefGeo, loadTowns, loadVillages, type FeatureCollection, type Poi } from '../lib/data';
 import { bboxOfKeys, bboxOfPrefixed, type BBox } from '../lib/geo';
 import { useAsync, useLit } from '../lib/hooks';
 import {
@@ -23,11 +23,28 @@ import {
   type Level,
 } from '../lib/keys';
 import { getNode } from '../lib/registry';
-import { BASEMAP_STYLE_URL, getSettings, useRefreshStatus, useSettings, type BasemapId } from '../lib/settings';
+import {
+  ensureOfflineProtocol,
+  fetchStyleSmart,
+  registerOfflineViewProvider,
+  rewriteStyleToOffline,
+  updateCachedStyle,
+} from '../lib/offline';
+import {
+  BASEMAP_STYLE_URL,
+  getSettings,
+  localDateKey,
+  markDailyRefreshDone,
+  useRefreshStatus,
+  useSettings,
+  type BasemapId,
+} from '../lib/settings';
 import { useBootStore, useUI } from '../lib/store';
 
 // MapLibre v6 以独立模块 worker 运行；显式指定 URL，避免打包器改写 import.meta.url 后找不到 worker
 setWorkerUrl(maplibreWorkerUrl);
+// 离线底图协议（ofm://）：Cache Storage 优先，在线时回退网络
+ensureOfflineProtocol();
 
 const FALLBACK_STYLE = {
   version: 8,
@@ -43,7 +60,7 @@ const SEAL = '#c0392a';
 const SEAL_DEEP = '#8e2a1b';
 const INK_LINE = '#6d6453';
 
-type Mode = 'world' | 'prov' | 'pref' | 'county';
+type Mode = 'world' | 'admin1' | 'prov' | 'pref' | 'county';
 
 /** 地标分类色（与图例一致） */
 const POI_COLORS = { landmark: '#9a4a2c', nature: '#2f6b5e', heritage: '#8a672c' } as const;
@@ -70,20 +87,13 @@ function firstSymbolLayerId(map: MLMap): string | undefined {
 }
 
 
-/** 按设置中的底图 id 取样式；paper 或网络失败时回退到内置纸面样式 */
-async function loadStyleFor(id: BasemapId): Promise<StyleSpecification> {
+/** 按设置中的底图 id 取样式；paper、离线且无缓存或网络失败时回退到内置纸面样式 */
+async function loadStyleFor(id: BasemapId, fresh = false): Promise<StyleSpecification> {
   const url = BASEMAP_STYLE_URL[id];
-  if (!url) return FALLBACK_STYLE;
-  try {
-    const ctrl = new AbortController();
-    const timer = window.setTimeout(() => ctrl.abort(), 7000);
-    const r = await fetch(url, { signal: ctrl.signal });
-    window.clearTimeout(timer);
-    if (!r.ok) throw new Error('style ' + r.status);
-    return (await r.json()) as StyleSpecification;
-  } catch {
-    return FALLBACK_STYLE;
-  }
+  if (!url) return rewriteStyleToOffline(FALLBACK_STYLE);
+  const style = await fetchStyleSmart(url, fresh);
+  if (style) return rewriteStyleToOffline(style);
+  return rewriteStyleToOffline(FALLBACK_STYLE);
 }
 
 function fillLayer(id: string, source: string): Record<string, unknown> {
@@ -174,6 +184,7 @@ export default function MapView() {
   const worldGeo = useBootStore((s) => s.worldGeo);
   const chinaGeo = useBootStore((s) => s.chinaGeo);
   const centers = useBootStore((s) => s.centers);
+  const admin1Index = useBootStore((s) => s.admin1Index);
   const special = meta.special;
 
   const ctxKeys = useUI((s) => s.ctxKeys);
@@ -184,13 +195,15 @@ export default function MapView() {
   const lit = useLit();
   const basemap = useSettings((s) => s.settings.basemap);
   const refreshEnabled = useSettings((s) => s.settings.refreshEnabled);
-  const refreshIntervalSec = useSettings((s) => s.settings.refreshIntervalSec);
+  const showTowns = useSettings((s) => s.settings.showTowns);
+  const showVillages = useSettings((s) => s.settings.showVillages);
 
   const ctxSig = ctxKeys.join('/');
   const lastKey = ctxKeys.length ? ctxKeys[ctxKeys.length - 1] : null;
   const lvl: Level | null = lastKey ? levelOf(lastKey) : null;
   const code = lastKey ? codeOf(lastKey) : '';
-  const chinaMode = !!lastKey && !(lvl === 'country' && lastKey !== CHINA);
+  // 只有中国语境（c:CHN / p / m / a / s / v / x）才切到平面投影；境外国家与境外一级行政区仍用球体
+  const chinaMode = !!lastKey && (lastKey === CHINA || /^[pmasvx]:/.test(lastKey));
   chinaModeRef.current = chinaMode;
 
   const prefFile = useMemo(() => {
@@ -208,22 +221,65 @@ export default function MapView() {
     return null;
   }, [chinaMode, lvl, code, special]);
 
+  // 境外一级行政区：上下文为有 Admin-1 数据的外国国家，或境外一级行政区本身
+  const admin1Iso = useMemo(() => {
+    if (!lastKey) return null;
+    if (lastKey.startsWith('c:') && lastKey !== CHINA) {
+      const iso = lastKey.slice(2);
+      return (admin1Index[iso] ?? 0) > 0 ? iso : null;
+    }
+    if (lastKey.startsWith('r:')) {
+      const iso = codeOf(lastKey).split(':')[0];
+      return (admin1Index[iso] ?? 0) > 0 ? iso : null;
+    }
+    return null;
+  }, [lastKey, admin1Index]);
+
   const prefState = useAsync(prefFile, loadPrefGeo);
   const countyState = useAsync(cityFile, loadCountyGeo);
-  const geoLoading = prefState.loading || countyState.loading;
+  const admin1State = useAsync(admin1Iso, loadAdmin1);
+
+  // 区县及以下上下文：加载当前区县的乡镇 / 街道与村 / 社区边界
+  const boundaryCounty = useMemo(() => {
+    if (!lastKey || !chinaMode) return null;
+    if (lvl === 'county' || lvl === 'town' || lvl === 'village') return codeOf(lastKey).slice(0, 6);
+    if (lvl === 'xiaoqu') return codeOf(lastKey).split(':')[0].slice(0, 6);
+    return null;
+  }, [lastKey, lvl, chinaMode]);
+  const townsState = useAsync(boundaryCounty, loadTowns);
+  const villagesState = useAsync(boundaryCounty, loadVillages);
+  const geoLoading = prefState.loading || countyState.loading || admin1State.loading;
 
   const layerMode: Mode = useMemo(() => {
-    if (!chinaMode) return 'world';
+    if (!chinaMode) return admin1State.data?.features?.length ? 'admin1' : 'world';
     if (lvl === 'country') return 'prov';
     if (lvl === 'province') return prefState.data ? 'pref' : 'prov';
     if (countyState.data) return 'county';
     if (prefState.data) return 'pref';
     return 'prov';
-  }, [chinaMode, lvl, prefState.data, countyState.data]);
+  }, [chinaMode, lvl, prefState.data, countyState.data, admin1State.data]);
 
   // 当前可点击的图层只取最上层那一个，避免下层要素被误选
   activeLayerRef.current =
-    layerMode === 'county' ? 'county-fill' : layerMode === 'pref' ? 'pref-fill' : layerMode === 'prov' ? 'cnprov-fill' : 'world-fill';
+    layerMode === 'county'
+      ? 'county-fill'
+      : layerMode === 'pref'
+        ? 'pref-fill'
+        : layerMode === 'prov'
+          ? 'cnprov-fill'
+          : layerMode === 'admin1'
+            ? 'admin1-fill'
+            : 'world-fill';
+
+  /* ------------------------------ 离线包视野提供者 ------------------------------ */
+  useEffect(() => {
+    registerOfflineViewProvider(() => {
+      const m = mapRef.current;
+      if (!m) return { bounds: [-180, -58, 180, 85], zoom: 1.5 };
+      const b = m.getBounds();
+      return { bounds: [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], zoom: m.getZoom() };
+    });
+  }, []);
 
   /* ------------------------------ 地图初始化 ------------------------------ */
   useEffect(() => {
@@ -253,12 +309,22 @@ export default function MapView() {
       mapRef.current = map;
 
       const pick = (point: { x: number; y: number }): string | null => {
-        const feats = map.queryRenderedFeatures([point.x, point.y], { layers: [activeLayerRef.current] });
-        for (const f of feats) {
-          const k = f.properties?.k;
-          if (typeof k === 'string' && k) return k;
+        // 优先拾取当前开启的基层边界（村界 > 乡镇界），再回退到主图层
+        const read = (layers: string[]): string | null => {
+          const feats = map.queryRenderedFeatures([point.x, point.y], { layers });
+          for (const f of feats) {
+            const k = f.properties?.k;
+            if (typeof k === 'string' && k) return k;
+          }
+          return null;
+        };
+        for (const id of ['village-bounds-fill', 'town-bounds-fill']) {
+          if (map.getLayer(id) && map.getLayoutProperty(id, 'visibility') !== 'none') {
+            const hit = read([id]);
+            if (hit) return hit;
+          }
         }
-        return null;
+        return read([activeLayerRef.current]);
       };
 
       // 把底图叠加层安装到当前样式上（幂等；底图切换 / 自动刷新后可重复调用）
@@ -342,6 +408,7 @@ export default function MapView() {
         });
         map.addSource('pref', { type: 'geojson', data: EMPTY_FC, promoteId: 'k' });
         map.addSource('county', { type: 'geojson', data: EMPTY_FC, promoteId: 'k' });
+        map.addSource('admin1', { type: 'geojson', data: EMPTY_FC, promoteId: 'k', attribution: '境外一级 · Natural Earth Admin-1' });
 
         const layers: Array<Record<string, unknown>> = [
           fillLayer('world-fill', 'world'),
@@ -352,6 +419,27 @@ export default function MapView() {
           lineLayer('pref-line', 'pref'),
           fillLayer('county-fill', 'county'),
           lineLayer('county-line', 'county'),
+          fillLayer('admin1-fill', 'admin1'),
+          lineLayer('admin1-line', 'admin1'),
+          {
+            id: 'admin1-label',
+            type: 'symbol',
+            source: 'admin1',
+            minzoom: 3.8,
+            layout: {
+              'text-field': ['get', 'n'],
+              'text-font': ['Noto Sans Regular'],
+              'text-size': ['interpolate', ['linear'], ['zoom'], 4, 10, 7, 12.5],
+              'text-padding': 2,
+              'text-max-width': 8,
+              'text-optional': true,
+            },
+            paint: {
+              'text-color': '#3a2f22',
+              'text-halo-color': '#fbf5e8',
+              'text-halo-width': 1.6,
+            },
+          },
           {
             id: 'china-border-line',
             type: 'line',
@@ -368,7 +456,87 @@ export default function MapView() {
         for (const l of layers) {
           map.addLayer(l as never);
         }
-        for (const id of ['cnprov-fill', 'cnprov-line', 'pref-fill', 'pref-line', 'county-fill', 'county-line', 'china-border-line']) {
+        for (const id of ['cnprov-fill', 'cnprov-line', 'pref-fill', 'pref-line', 'county-fill', 'county-line', 'admin1-fill', 'admin1-line', 'admin1-label', 'china-border-line']) {
+          map.setLayoutProperty(id, 'visibility', 'none');
+        }
+
+        // 3.5) 乡镇 / 街道与村 / 社区边界叠加层（进入区县后按开关显示）
+        map.addSource('town-bounds', { type: 'geojson', data: EMPTY_FC, promoteId: 'k', attribution: '乡镇界 · 锐多宝' });
+        map.addSource('village-bounds', { type: 'geojson', data: EMPTY_FC, promoteId: 'k', attribution: '村界 · 村级点位生成示意界' });
+        map.addLayer({
+          id: 'village-bounds-fill',
+          type: 'fill',
+          source: 'village-bounds',
+          paint: { 'fill-color': '#2f5d57', 'fill-opacity': 0.001 },
+        } as never);
+        map.addLayer({
+          id: 'village-bounds-line',
+          type: 'line',
+          source: 'village-bounds',
+          layout: { 'line-join': 'round', 'line-cap': 'round' },
+          paint: {
+            'line-color': '#2f5d57',
+            'line-opacity': 0.78,
+            'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.8, 11, 1.15, 13, 1.7],
+            'line-dasharray': [2, 1.6],
+          },
+        } as never);
+        map.addLayer({
+          id: 'village-bounds-label',
+          type: 'symbol',
+          source: 'village-bounds',
+          minzoom: 10.4,
+          layout: {
+            'text-field': ['get', 'n'],
+            'text-font': ['Noto Sans Regular'],
+            'text-size': ['interpolate', ['linear'], ['zoom'], 10.4, 9.5, 13, 11.5],
+            'text-padding': 3,
+            'text-max-width': 7,
+            'text-optional': true,
+          },
+          paint: { 'text-color': '#24524b', 'text-halo-color': '#fbf5e8', 'text-halo-width': 1.4 },
+        } as never);
+        map.addLayer({
+          id: 'town-bounds-fill',
+          type: 'fill',
+          source: 'town-bounds',
+          paint: { 'fill-color': '#8f6f36', 'fill-opacity': 0.001 },
+        } as never);
+        map.addLayer({
+          id: 'town-bounds-line',
+          type: 'line',
+          source: 'town-bounds',
+          layout: { 'line-join': 'round', 'line-cap': 'round' },
+          paint: {
+            'line-color': '#8f6f36',
+            'line-opacity': 0.92,
+            'line-width': ['interpolate', ['linear'], ['zoom'], 8, 1.1, 11, 1.6, 13, 2.1],
+            'line-dasharray': [4, 1.8],
+          },
+        } as never);
+        map.addLayer({
+          id: 'town-bounds-label',
+          type: 'symbol',
+          source: 'town-bounds',
+          minzoom: 8.6,
+          layout: {
+            'text-field': ['get', 'n'],
+            'text-font': ['Noto Sans Bold'],
+            'text-size': ['interpolate', ['linear'], ['zoom'], 8.6, 10.5, 12, 12.5],
+            'text-padding': 3,
+            'text-max-width': 7,
+            'text-optional': true,
+          },
+          paint: { 'text-color': '#6b4e22', 'text-halo-color': '#fbf5e8', 'text-halo-width': 1.5 },
+        } as never);
+        for (const id of [
+          'village-bounds-fill',
+          'village-bounds-line',
+          'village-bounds-label',
+          'town-bounds-fill',
+          'town-bounds-line',
+          'town-bounds-label',
+        ]) {
           map.setLayoutProperty(id, 'visibility', 'none');
         }
 
@@ -537,28 +705,55 @@ export default function MapView() {
     };
   }, [ready, basemap]);
 
-  /* ------------------------------ 定时自动刷新 ------------------------------ */
+  /* ------------------------------ 每日自动检查更新 ------------------------------ */
+  // 按本地自然日计算：每天最多自动检查并下载一次新地图 / 更新数据；
+  // 当天已执行后再次联网不重复，跨到次日后的首个联网时机再执行。
   useEffect(() => {
     if (!ready || !refreshEnabled) return;
     let busy = false;
-    const timer = window.setInterval(async () => {
-      // 仅在联网时刷新；离线时跳过本次，联网后仍按同一间隔继续
+    const maybeRun = async () => {
+      if (busy) return;
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-      const m = mapRef.current;
-      if (!m || busy) return;
+      const st = getSettings();
+      if (!st.refreshEnabled) return;
+      if (st.refreshLastDate === localDateKey()) return; // 今天已检查过
       busy = true;
       try {
-        const style = await loadStyleFor(getSettings().basemap);
-        if (mapRef.current !== m) return;
-        // setStyle 触发 style.load → 重装图层、回填足迹状态；镜头位置保持不变
-        m.setStyle(style, { diff: false });
-        useRefreshStatus.getState().markRefreshed();
+        const at = Date.now();
+        if (st.basemap === 'paper') {
+          // 纸面底图不下载瓦片：视为已完成当日检查
+          markDailyRefreshDone(at);
+          useRefreshStatus.getState().markRefreshed(at);
+          return;
+        }
+        const url = BASEMAP_STYLE_URL[st.basemap];
+        if (!url) return;
+        const fresh = await fetchStyleSmart(url, true);
+        if (!fresh) return; // 网络失败不记录日期，稍后 / 恢复联网时重试
+        const m = mapRef.current;
+        if (!m) return;
+        await updateCachedStyle(url, fresh);
+        m.setStyle(rewriteStyleToOffline(fresh), { diff: false });
+        markDailyRefreshDone(at);
+        useRefreshStatus.getState().markRefreshed(at);
+        useUI.getState().showToast({
+          kind: 'info',
+          title: '每日地图更新完成',
+          sub: `${localDateKey(new Date(at))} · 今天不再重复检查`,
+        });
       } finally {
         busy = false;
       }
-    }, Math.max(5, refreshIntervalSec) * 1000);
-    return () => window.clearInterval(timer);
-  }, [ready, refreshEnabled, refreshIntervalSec]);
+    };
+    void maybeRun();
+    const timer = window.setInterval(() => void maybeRun(), 60_000);
+    const onOnline = () => void maybeRun();
+    window.addEventListener('online', onOnline);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('online', onOnline);
+    };
+  }, [ready, refreshEnabled]);
 
   /* --------------------------- 边界数据写入 source --------------------------- */
   useEffect(() => {
@@ -574,6 +769,21 @@ export default function MapView() {
     (map.getSource('county') as GeoJSONSource | undefined)?.setData(countyState.data ?? EMPTY_FC);
     map.once('idle', () => syncRef.current());
   }, [ready, countyState.data, styleEpoch]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    (map.getSource('town-bounds') as GeoJSONSource | undefined)?.setData(townsState.data ?? EMPTY_FC);
+    (map.getSource('village-bounds') as GeoJSONSource | undefined)?.setData(villagesState.data ?? EMPTY_FC);
+  }, [ready, townsState.data, villagesState.data, styleEpoch]);
+
+  /* --------------------------- 境外一级行政区数据写入 --------------------------- */
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    (map.getSource('admin1') as GeoJSONSource | undefined)?.setData(admin1State.data ?? EMPTY_FC);
+    map.once('idle', () => syncRef.current());
+  }, [ready, admin1State.data, styleEpoch]);
 
   /* --------------------------- 已点亮区域注记数据 --------------------------- */
   useEffect(() => {
@@ -612,7 +822,18 @@ export default function MapView() {
     vis('pref-line', layerMode === 'pref');
     vis('county-fill', layerMode === 'county');
     vis('county-line', layerMode === 'county');
+    vis('admin1-fill', layerMode === 'admin1');
+    vis('admin1-line', layerMode === 'admin1');
+    vis('admin1-label', layerMode === 'admin1' && !!admin1State.data);
     vis('china-border-line', chinaMode);
+    const townsOn = !!boundaryCounty && showTowns && !!townsState.data?.features.length;
+    const villagesOn = !!boundaryCounty && showVillages && !!villagesState.data?.features.length;
+    vis('town-bounds-fill', townsOn);
+    vis('town-bounds-line', townsOn);
+    vis('town-bounds-label', townsOn);
+    vis('village-bounds-fill', villagesOn);
+    vis('village-bounds-line', villagesOn);
+    vis('village-bounds-label', villagesOn);
 
     const want = chinaMode ? 'mercator' : 'globe';
     if (projectionRef.current !== want) {
@@ -623,7 +844,7 @@ export default function MapView() {
         /* ignore */
       }
     }
-  }, [ready, layerMode, chinaMode, styleEpoch]);
+  }, [ready, layerMode, chinaMode, admin1State.data, boundaryCounty, showTowns, showVillages, townsState.data, villagesState.data, styleEpoch]);
 
   /* ------------------------------- 要素状态同步 ------------------------------- */
   useEffect(() => {
@@ -647,11 +868,12 @@ export default function MapView() {
       apply('cnprov', chinaGeo);
       apply('pref', prefState.data);
       apply('county', countyState.data);
+      apply('admin1', admin1State.data);
     };
     syncRef.current = sync;
     if (!map || !ready) return;
     sync();
-  }, [ready, lit, lastKey, prefState.data, countyState.data, worldGeo, chinaGeo, styleEpoch]);
+  }, [ready, lit, lastKey, prefState.data, countyState.data, admin1State.data, worldGeo, chinaGeo, styleEpoch]);
 
   // 选中项变化时重新着色
   useEffect(() => {
@@ -677,7 +899,7 @@ export default function MapView() {
         map.easeTo({ center: [92, 24], zoom: 1.55, bearing: 0, duration: 1100 });
       } else {
         const bb = bboxOfKeys(worldGeo, [lastKey]);
-        if (bb) map.fitBounds(bb, { padding: 90, maxZoom: 4.2, bearing: 0, duration: 1200 });
+        if (bb) map.fitBounds(bb, { padding: admin1Iso ? 50 : 90, maxZoom: admin1Iso ? 4.8 : 4.2, bearing: 0, duration: 1200 });
       }
       return;
     }
@@ -758,6 +980,26 @@ export default function MapView() {
             −
           </button>
         </div>
+        <div className="ctl-group layer-group" role="group" aria-label="区划边界图层">
+          <button
+            type="button"
+            className={'ctl layer-toggle' + (showTowns ? ' is-active' : '')}
+            aria-pressed={showTowns}
+            onClick={() => useSettings.getState().setSetting('showTowns', !showTowns)}
+            title="叠加显示乡镇 / 街道边界（已内置杭州市域；进入区县后可见）"
+          >
+            乡镇界
+          </button>
+          <button
+            type="button"
+            className={'ctl layer-toggle' + (showVillages ? ' is-active' : '')}
+            aria-pressed={showVillages}
+            onClick={() => useSettings.getState().setSetting('showVillages', !showVillages)}
+            title="叠加显示村 / 社区边界（已内置杭州市域；村界为村点生成的示意界）"
+          >
+            村界
+          </button>
+        </div>
       </div>
 
       <div className="map-legend" aria-label="图例">
@@ -789,6 +1031,14 @@ export default function MapView() {
           <span>
             <i className="sw sw-relief" />
             地形晕渲
+          </span>
+          <span>
+            <i className="sw sw-town" />
+            乡镇界
+          </span>
+          <span>
+            <i className="sw sw-village" />
+            村界
           </span>
         </div>
         <div className="legend-credit">底图 OpenFreeMap · 水系 / 国界 Natural Earth · 地形 AWS Terrain · 边界 DataV.GeoAtlas</div>

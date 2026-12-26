@@ -1,16 +1,24 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BASEMAP_OPTIONS,
+  BASEMAP_STYLE_URL,
   DEFAULT_SETTINGS,
-  formatInterval,
-  REFRESH_INTERVAL_MAX,
-  REFRESH_INTERVAL_MIN,
-  REFRESH_PRESETS,
+  localDateKey,
   useRefreshStatus,
   useSettings,
   type HomeView,
   type Settings,
 } from '../lib/settings';
+import {
+  cancelOfflineDownload,
+  countPackTiles,
+  deleteOfflinePack,
+  downloadOfflinePack,
+  formatBytes,
+  useOfflinePack,
+  type OfflineDetail,
+  type OfflineScope,
+} from '../lib/offline';
 import { useUI } from '../lib/store';
 
 function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
@@ -33,6 +41,26 @@ const HOME_VIEWS: Array<[HomeView, string]> = [
   ['china', '中国 · 省市'],
 ];
 
+const SCOPES: Array<[OfflineScope, string]> = [
+  ['view', '当前视野'],
+  ['china', '中国'],
+  ['world', '世界'],
+];
+
+const DETAILS: Array<[OfflineDetail, string]> = [
+  ['overview', '概览'],
+  ['standard', '标准'],
+  ['fine', '细致'],
+];
+
+function fmtTime(ts: number | null): string {
+  if (!ts) return '—';
+  const d = new Date(ts);
+  const date = `${d.getMonth() + 1}/${d.getDate()}`;
+  const time = d.toLocaleTimeString('zh-CN', { hour12: false });
+  return `${date} ${time}`;
+}
+
 export default function SettingsDialog() {
   const open = useUI((s) => s.settingsOpen);
   const close = useUI((s) => s.closeSettings);
@@ -42,15 +70,23 @@ export default function SettingsDialog() {
   const resetSettings = useSettings((s) => s.resetSettings);
   const [flash, setFlash] = useState(0);
   const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
-  const [intervalText, setIntervalText] = useState(String(settings.refreshIntervalSec));
-  const [intervalError, setIntervalError] = useState<string | null>(null);
-  const lastRefreshAt = useRefreshStatus((s) => s.lastAt);
-  const refreshCount = useRefreshStatus((s) => s.count);
+  const [scope, setScope] = useState<OfflineScope>('view');
+  const [detail, setDetail] = useState<OfflineDetail>('standard');
+  const [estTick, setEstTick] = useState(0);
+  const manifest = useOfflinePack((s) => s.manifest);
+  const busy = useOfflinePack((s) => s.busy);
+  const phase = useOfflinePack((s) => s.phase);
+  const done = useOfflinePack((s) => s.done);
+  const total = useOfflinePack((s) => s.total);
+  const packError = useOfflinePack((s) => s.error);
+  const packBytes = useOfflinePack((s) => s.bytes);
+  const runCount = useRefreshStatus((s) => s.count);
   const dialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
     dialogRef.current?.focus();
+    setEstTick((n) => n + 1);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
@@ -61,7 +97,7 @@ export default function SettingsDialog() {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [open, close]);
 
-  // 监听联网状态（用于配置行提示；刷新本身在 MapView 的定时器里判断）
+  // 监听联网状态（用于配置行提示；自动刷新逻辑在 MapView 中执行）
   useEffect(() => {
     const on = () => setOnline(true);
     const off = () => setOnline(false);
@@ -73,11 +109,11 @@ export default function SettingsDialog() {
     };
   }, []);
 
-  // 设置值被外部改变（如恢复默认）时同步输入框
-  useEffect(() => {
-    setIntervalText(String(settings.refreshIntervalSec));
-    setIntervalError(null);
-  }, [settings.refreshIntervalSec]);
+  const est = useMemo(() => {
+    void estTick;
+    const p = countPackTiles(scope, detail);
+    return { ...p, mb: p.bytes / 1024 / 1024 };
+  }, [scope, detail, estTick]);
 
   if (!open) return null;
 
@@ -87,49 +123,19 @@ export default function SettingsDialog() {
     setFlash((n) => n + 1);
   };
 
-  const applyPreset = (sec: number) => {
-    setIntervalText(String(sec));
-    setIntervalError(null);
-    change('refreshIntervalSec', sec);
-  };
-
-  const onIntervalChange = (raw: string) => {
-    const clean = raw.replace(/[^\d]/g, '').slice(0, 6);
-    setIntervalText(clean);
-    if (clean === '') {
-      setIntervalError(null);
-      return;
-    }
-    const n = Number(clean);
-    if (n >= REFRESH_INTERVAL_MIN && n <= REFRESH_INTERVAL_MAX) {
-      setIntervalError(null);
-      change('refreshIntervalSec', n);
-    } else {
-      setIntervalError(`请输入 ${REFRESH_INTERVAL_MIN}–${REFRESH_INTERVAL_MAX} 之间的整数秒`);
-    }
-  };
-
-  const onIntervalBlur = () => {
-    // 失焦时若输入非法：恢复为已保存的间隔
-    if (intervalError) {
-      setIntervalText(String(settings.refreshIntervalSec));
-      setIntervalError(null);
-    }
-  };
-
-  const timeText = (ts: number) => new Date(ts).toLocaleTimeString('zh-CN', { hour12: false });
+  const today = localDateKey();
+  const doneToday = settings.refreshLastDate === today;
+  const timeText = (ts: number | null) => (ts ? new Date(ts).toLocaleTimeString('zh-CN', { hour12: false }) : '—');
   const refreshConfig = settings.refreshEnabled
-    ? `当前配置：已开启 · 每 ${formatInterval(settings.refreshIntervalSec)}刷新一次${online ? '' : ' · 当前离线，暂不刷新'}`
-    : '当前配置：已关闭，不会自动刷新地图';
+    ? `当前配置：已开启 · 每天最多自动检查并下载一次新地图或更新数据${online ? '' : ' · 当前离线，联网后检查'}`
+    : '当前配置：已关闭，不会自动检查更新';
   const refreshSub = settings.refreshEnabled
-    ? intervalError
-      ? `输入合法后立即生效；当前仍按已保存的 ${settings.refreshIntervalSec} 秒执行`
-      : !online
-        ? '离线中不触发刷新；恢复联网后继续按该间隔执行'
-        : lastRefreshAt
-          ? `上次自动刷新 ${timeText(lastRefreshAt)} · 已自动刷新 ${refreshCount} 次`
-          : '尚无自动刷新记录，到点后自动执行'
-    : '开启后仅在设备联网时按该间隔刷新';
+    ? doneToday
+      ? `今日已执行（${timeText(settings.refreshLastAt)}）· 当天再次联网不重复，明天再检查`
+      : online
+        ? '今日尚未检查：联网后将自动检查并下载一次'
+        : '当前离线，暂不检查；恢复联网后若今日未执行则自动检查'
+    : '开启后每天最多执行一次，避免频繁下载（区划调整频率较低）';
 
   const isDefault = (Object.keys(DEFAULT_SETTINGS) as Array<keyof Settings>).every((k) => settings[k] === DEFAULT_SETTINGS[k]);
 
@@ -138,6 +144,15 @@ export default function SettingsDialog() {
     setFlash((n) => n + 1);
     showToast({ kind: 'info', title: '已恢复默认设置' });
   };
+
+  const onDeletePack = async () => {
+    if (!window.confirm('删除已下载的离线底图缓存？删除后离线状态下将无法浏览底图。')) return;
+    await deleteOfflinePack();
+    setFlash((n) => n + 1);
+    showToast({ kind: 'info', title: '已删除离线底图缓存' });
+  };
+
+  const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
 
   return (
     <div
@@ -236,55 +251,148 @@ export default function SettingsDialog() {
             <Switch checked={settings.sealAnimation} onChange={(v) => change('sealAnimation', v)} label="盖章印章动效" />
           </div>
 
+          <div className="st-row">
+            <div className="st-head">
+              <h3>区划边界叠加</h3>
+              <p>进入区县及以下时，在地图上叠加乡镇 / 街道与村 / 社区边界（当前内置杭州市域；村界由村点生成示意界）；也可在地图右上角图层开关随时切换。</p>
+            </div>
+            <div className="st-toggle-pair" role="group" aria-label="区划边界叠加">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={settings.showTowns}
+                aria-label="显示乡镇 / 街道边界"
+                className={'st-chip' + (settings.showTowns ? ' is-on' : '')}
+                onClick={() => change('showTowns', !settings.showTowns)}
+              >
+                乡镇界
+              </button>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={settings.showVillages}
+                aria-label="显示村 / 社区边界"
+                className={'st-chip' + (settings.showVillages ? ' is-on' : '')}
+                onClick={() => change('showVillages', !settings.showVillages)}
+              >
+                村界
+              </button>
+            </div>
+          </div>
+
           <div className="st-row st-row-refresh">
             <div className="st-head">
-              <h3>联网时自动刷新地图</h3>
-              <p>仅在设备联网时按设定间隔重新加载底图并重绘足迹图层；离线时跳过，恢复联网后继续按该间隔执行。</p>
+              <h3>联网时自动更新地图（每日一次）</h3>
+              <p>按本地自然日计算：每天最多自动检查并下载一次新地图或更新数据；当天已执行后再次联网不重复，次日再执行。</p>
             </div>
-            <Switch checked={settings.refreshEnabled} onChange={(v) => change('refreshEnabled', v)} label="联网时自动刷新地图" />
+            <Switch
+              checked={settings.refreshEnabled}
+              onChange={(v) => change('refreshEnabled', v)}
+              label="联网时自动更新地图（每日一次）"
+            />
           </div>
 
           <div className="st-refresh-sub">
-            <div className="st-refresh-line">
-              <span className="st-label">刷新间隔</span>
-              <div className="st-presets" role="group" aria-label="常用刷新间隔">
-                {REFRESH_PRESETS.map((p) => (
-                  <button
-                    key={p.sec}
-                    type="button"
-                    className={'st-preset' + (settings.refreshIntervalSec === p.sec ? ' is-on' : '')}
-                    aria-pressed={settings.refreshIntervalSec === p.sec}
-                    onClick={() => applyPreset(p.sec)}
-                  >
-                    {p.label}
-                  </button>
-                ))}
-              </div>
-              <label className="st-num-wrap">
-                自定义
-                <input
-                  className={'st-num' + (intervalError ? ' is-invalid' : '')}
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={6}
-                  value={intervalText}
-                  aria-label={`自定义刷新间隔（秒，${REFRESH_INTERVAL_MIN}–${REFRESH_INTERVAL_MAX}）`}
-                  aria-invalid={!!intervalError}
-                  onChange={(e) => onIntervalChange(e.target.value)}
-                  onBlur={onIntervalBlur}
-                />
-                秒
-              </label>
-            </div>
-            {intervalError && (
-              <p className="st-error" role="alert">
-                {intervalError}；失焦将恢复为已保存的 {settings.refreshIntervalSec} 秒
-              </p>
-            )}
             <p className="st-config" role="status">
               {refreshConfig}
               <span className="st-config-sub">{refreshSub}</span>
+              {runCount > 0 && <span className="st-config-sub">本次打开累计自动检查 {runCount} 次</span>}
             </p>
+          </div>
+        </section>
+
+        <section className="st-section" aria-labelledby="st-offline-title">
+          <div className="st-head">
+            <h3 id="st-offline-title">离线底图</h3>
+            <p>把当前底图样式与指定范围的瓦片下载到本机浏览器；断网后仍可浏览底图（已下载范围与细节层级）。</p>
+          </div>
+          <div className="st-offline">
+            <div className="st-offline-line">
+              <span className="st-label">下载范围</span>
+              <div className="st-seg" role="radiogroup" aria-label="离线底图范围">
+                {SCOPES.map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="radio"
+                    aria-checked={scope === id}
+                    className={'st-seg-btn' + (scope === id ? ' is-on' : '')}
+                    onClick={() => setScope(id)}
+                    disabled={busy}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="st-seg" role="radiogroup" aria-label="离线底图细节">
+                {DETAILS.map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="radio"
+                    aria-checked={detail === id}
+                    className={'st-seg-btn' + (detail === id ? ' is-on' : '')}
+                    onClick={() => setDetail(id)}
+                    disabled={busy}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <p className="st-offline-est">
+              将下载约 <b>{est.count.toLocaleString('zh-CN')}</b> 张矢量瓦片（z{est.minZoom}–z{est.maxZoom}）· 预计{' '}
+              <b>{est.mb < 1 ? '不足 1 MB' : `约 ${Math.round(est.mb)} MB`}</b>
+            </p>
+            {manifest ? (
+              <p className="st-config" role="status">
+                已存离线包：{manifest.label}
+                <span className="st-config-sub">
+                  {manifest.tiles} 张瓦片 · {formatBytes(manifest.bytes)} · 更新于 {fmtTime(manifest.updatedAt)}
+                  {manifest.failed > 0 ? ` · ${manifest.failed} 张未取到` : ''}
+                </span>
+              </p>
+            ) : (
+              <p className="st-offline-empty">尚未生成离线包；联网后点击下方按钮即可下载。</p>
+            )}
+            {busy && (
+              <div className="st-progress" role="status" aria-live="polite">
+                <div className="st-progress-text">
+                  <span>{phase || '下载中…'}</span>
+                  <span>
+                    {done}/{total} · {formatBytes(packBytes)}
+                  </span>
+                </div>
+                <div className="st-progress-bar">
+                  <i style={{ width: `${pct}%` }} />
+                </div>
+              </div>
+            )}
+            {packError && (
+              <p className="st-error" role="alert">
+                {packError}
+              </p>
+            )}
+            <div className="st-offline-actions">
+              {!busy ? (
+                <button
+                  type="button"
+                  className="btn primary"
+                  onClick={() => void downloadOfflinePack(scope, detail, BASEMAP_STYLE_URL[settings.basemap])}
+                  disabled={!online}
+                  title={online ? '下载并缓存离线底图到本机' : '当前离线，无法下载'}
+                >
+                  生成并下载离线底图
+                </button>
+              ) : (
+                <button type="button" className="btn" onClick={() => cancelOfflineDownload()}>
+                  取消下载
+                </button>
+              )}
+              <button type="button" className="btn" onClick={() => void onDeletePack()} disabled={!manifest || busy}>
+                删除离线包
+              </button>
+            </div>
           </div>
         </section>
 
