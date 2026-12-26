@@ -306,7 +306,7 @@ export default function Explorer() {
               rows: (area?.s ?? []).map(([sfx, name, villages]) => ({
                 key: 's:' + code + sfx,
                 name,
-                sub: `${villages.length} 村社`,
+                sub: t('{v} 村社', { v: villages.length }),
                 level: 'town' as Level,
                 canDrill: villages.length > 0,
               })),
