@@ -66,9 +66,14 @@ export const useOfflinePack = create<OfflineState>(() => ({
 }));
 
 function saveManifest(m: OfflineManifest | null) {
-  if (typeof localStorage === 'undefined') return;
-  if (m) localStorage.setItem(STORE_KEY, JSON.stringify(m));
-  else localStorage.removeItem(STORE_KEY);
+  if (typeof localStorage !== 'undefined') {
+    try {
+      if (m) localStorage.setItem(STORE_KEY, JSON.stringify(m));
+      else localStorage.removeItem(STORE_KEY);
+    } catch {
+      /* localStorage 不可用或已满：清单仍保存在本次会话内存中 */
+    }
+  }
   useOfflinePack.setState({ manifest: m });
 }
 

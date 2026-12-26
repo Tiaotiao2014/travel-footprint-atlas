@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { createSafeJSONStorage } from './safeStorage';
 
 /**
  * 偏好设置：与足迹数据分开存储（localStorage['xingji.settings.v1']），
@@ -105,6 +106,7 @@ export const useSettings = create<SettingsState>()(
     {
       name: 'xingji.settings.v1',
       version: 2,
+      storage: createSafeJSONStorage<SettingsState>() as never,
       partialize: (s) => ({ settings: s.settings }),
       // v1 → v2：按天更新保留原开关，旧 interval 字段由 sanitize 丢弃；其余偏好原样保留
       migrate: (persisted) => persisted as { settings: Settings },

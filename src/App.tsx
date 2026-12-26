@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import FocusCard from './components/FocusCard';
+import PersistenceDialog from './components/PersistenceDialog';
 import MapView from './components/MapView';
 import SealToast from './components/SealToast';
 import Sidebar from './components/Sidebar';
@@ -7,6 +8,7 @@ import SettingsDialog from './components/SettingsDialog';
 import XiaoquDialog from './components/XiaoquDialog';
 import { CHINA } from './lib/keys';
 import { getSettings } from './lib/settings';
+import { initPersistence } from './lib/persistence';
 import { boot, useBootStore, useUI } from './lib/store';
 
 export default function App() {
@@ -17,6 +19,7 @@ export default function App() {
 
   useEffect(() => {
     void boot();
+    void initPersistence();
   }, []);
 
   // 启动视图偏好：仅在本次打开后首次就绪时应用一次
@@ -29,7 +32,7 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (useUI.getState().xqDialog || useUI.getState().settingsOpen) return; // 弹窗自行处理 Esc
+      if (useUI.getState().xqDialog || useUI.getState().settingsOpen || useUI.getState().persistenceOpen) return; // 弹窗自行处理 Esc
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
       useUI.getState().select(null);
@@ -82,6 +85,7 @@ export default function App() {
         <SealToast />
         <XiaoquDialog />
         <SettingsDialog />
+        <PersistenceDialog />
       </main>
     </div>
   );

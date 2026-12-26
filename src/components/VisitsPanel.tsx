@@ -3,6 +3,7 @@ import { DEMO_VISITS, DEMO_XIAOQU } from '../lib/demoData';
 import type { Visit } from '../lib/data';
 import { LEVEL_GRAIN, LEVEL_LABEL } from '../lib/keys';
 import { useTrips, useUI } from '../lib/store';
+import { downloadUserDataFile, importUserDataText } from '../lib/persistence';
 
 export default function VisitsPanel() {
   const visits = useTrips((s) => s.visits);
@@ -17,43 +18,31 @@ export default function VisitsPanel() {
 
   const notify = (title: string, sub?: string) => useUI.getState().showToast({ kind: 'info', title, sub });
 
-  const exportJson = () => {
-    const payload = {
-      app: 'xingji-atlas',
-      version: 2,
-      exportedAt: new Date().toISOString(),
-      visits: list,
-      xiaoqu: Object.values(useTrips.getState().xiaoqu),
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const d = new Date();
-    const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `xingji-footprints-${stamp}.json`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 4000);
-    const xqCount = Object.keys(useTrips.getState().xiaoqu).length;
-    notify('已导出备份', `${list.length} 条足迹${xqCount ? ` · ${xqCount} 个小区` : ''}`);
+  const exportJson = async () => {
+    try {
+      await downloadUserDataFile();
+      const xqCount = Object.keys(useTrips.getState().xiaoqu).length;
+      notify('已导出数据文件（v3）', `${list.length} 条足迹${xqCount ? ` · ${xqCount} 个小区` : ''}`);
+    } catch (e) {
+      notify('导出失败', e instanceof Error ? e.message : String(e));
+    }
   };
 
   const importJson = async (file: File) => {
     try {
-      const data = JSON.parse(await file.text()) as { visits?: unknown; xiaoqu?: unknown } | unknown[];
-      const arr = Array.isArray(data) ? data : Array.isArray(data?.visits) ? data.visits : null;
-      const xqArr = !Array.isArray(data) && Array.isArray(data?.xiaoqu) ? data.xiaoqu : [];
-      if (!arr && xqArr.length === 0) throw new Error('bad format');
-      // 先导入小区实体，再导入足迹，保证足迹能挂到已注册的名册上
-      const nx = useTrips.getState().importXiaoqu(xqArr);
-      const n = useTrips.getState().importMany(arr ?? []);
-      if (n === 0 && nx === 0) notify('没有可导入的内容', '请检查文件格式');
-      else notify('导入完成', `已合并 ${n} 条足迹${nx ? ` · ${nx} 个小区` : ''}`);
+      const text = await file.text();
+      const r = await importUserDataText(text, 'merge');
+      if (r.visitsAdded === 0 && r.xiaoquAdded === 0) {
+        notify('没有可导入的内容', r.warnings[0] ?? '请检查文件格式');
+      } else {
+        notify(
+          '导入完成',
+          `已合并 ${r.visitsAdded} 条足迹${r.xiaoquAdded ? ` · ${r.xiaoquAdded} 个小区` : ''}${r.warnings.length ? ` · ${r.warnings.length} 条提示` : ''}`,
+        );
+      }
       useUI.getState().setTab('visits');
-    } catch {
-      notify('导入失败', '文件不是有效的足迹 JSON');
+    } catch (e) {
+      notify('导入失败', e instanceof Error ? e.message : '文件不是有效的足迹 JSON');
     }
   };
 
@@ -75,7 +64,7 @@ export default function VisitsPanel() {
   return (
     <div className="visits">
       <div className="visits-actions">
-        <button type="button" className="btn" onClick={exportJson} disabled={list.length === 0}>
+        <button type="button" className="btn" onClick={() => void exportJson()} disabled={list.length === 0}>
           导出备份
         </button>
         <button type="button" className="btn" onClick={() => fileRef.current?.click()}>
@@ -109,7 +98,7 @@ export default function VisitsPanel() {
           <p>
             在「探索」里点任意地名右侧的圆圈即可盖章；中国的足迹可以逐级深入到乡镇与村。
             <br />
-            数据只保存在这台电脑的浏览器里，随时可以导出成 JSON。
+            数据保存在本机浏览器；建议在页脚「数据」里绑定本地数据文件夹，清理浏览器数据或换浏览器后也能恢复。
           </p>
           <button type="button" className="btn primary" onClick={seed}>
             载入一组示例足迹看看

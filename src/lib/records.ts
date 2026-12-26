@@ -1,0 +1,29 @@
+import { levelOf } from './keys';
+import { fullPathOf, nameOf } from './registry';
+import type { Visit } from './data';
+
+/** 允许的足迹 key 前缀：国家 / 境外一级 / 省 / 市 / 县 / 乡镇 / 村 / 小区 */
+const KEY_RE = /^(?:c|r|p|m|a|s|v|x):/;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** 单条足迹校验与规整：未知字段丢弃，越界字段截断，无效 key 返回 null */
+export function sanitizeVisit(raw: unknown, now = Date.now()): Visit | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.key !== 'string' || !KEY_RE.test(r.key) || r.key.length > 160) return null;
+  const key = r.key;
+  const name = typeof r.name === 'string' ? r.name.trim().slice(0, 120) : '';
+  const path = typeof r.path === 'string' ? r.path.slice(0, 240) : '';
+  const date = typeof r.date === 'string' && DATE_RE.test(r.date.slice(0, 10)) ? r.date.slice(0, 10) : undefined;
+  const note = typeof r.note === 'string' ? r.note.slice(0, 500) : undefined;
+  const createdAt = typeof r.createdAt === 'number' && Number.isFinite(r.createdAt) && r.createdAt > 0 ? r.createdAt : now;
+  return {
+    key,
+    name: name || nameOf(key),
+    path: path || fullPathOf(key),
+    level: levelOf(key),
+    date,
+    note,
+    createdAt,
+  };
+}

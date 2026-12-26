@@ -25,6 +25,8 @@ import {
 } from './data';
 import { levelOf } from './keys';
 import { fullPathOf, nameOf } from './registry';
+import { createSafeJSONStorage, useStorageHealth } from './safeStorage';
+import { sanitizeVisit } from './records';
 import {
   newXiaoquKey,
   sanitizeXiaoqu,
@@ -40,6 +42,8 @@ interface TripsState {
   visits: Record<string, Visit>;
   /** 小区：本地自录实体（x:村代码:本地id），是「录入」的持久化载体 */
   xiaoqu: Record<string, Xiaoqu>;
+  /** 用户数据最后修改时间（用于与本地数据文件比较新旧） */
+  updatedAt: number;
   /** 切换某节点的"已盖章"状态，返回切换后是否为已到访 */
   toggle(key: string): boolean;
   update(key: string, patch: Partial<Pick<Visit, 'date' | 'note'>>): void;
@@ -53,22 +57,6 @@ interface TripsState {
   importXiaoqu(list: unknown[]): number;
   seedXiaoqu(list: Xiaoqu[]): void;
   clear(): void;
-}
-
-function sanitizeVisit(raw: unknown): Visit | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const r = raw as Record<string, unknown>;
-  if (typeof r.key !== 'string' || !/^[cpmasvx]:/.test(r.key)) return null;
-  const key = r.key;
-  return {
-    key,
-    name: typeof r.name === 'string' && r.name ? r.name : nameOf(key),
-    path: typeof r.path === 'string' ? r.path : fullPathOf(key),
-    level: levelOf(key),
-    date: typeof r.date === 'string' ? r.date.slice(0, 10) : undefined,
-    note: typeof r.note === 'string' ? r.note.slice(0, 500) : undefined,
-    createdAt: typeof r.createdAt === 'number' ? r.createdAt : Date.now(),
-  };
 }
 
 function cleanXiaoquInput(input: XiaoquInput): XiaoquInput {
@@ -90,6 +78,7 @@ export const useTrips = create<TripsState>()(
     (set, get) => ({
       visits: {},
       xiaoqu: {},
+      updatedAt: 0,
       toggle(key) {
         const cur = get().visits;
         if (cur[key]) {
@@ -218,8 +207,50 @@ export const useTrips = create<TripsState>()(
     }),
     {
       name: 'xingji.atlas.v1',
-      version: 1,
-      partialize: (s) => ({ visits: s.visits, xiaoqu: s.xiaoqu }),
+      version: 2,
+      storage: createSafeJSONStorage<TripsState>() as never,
+      partialize: (s) => ({ visits: s.visits, xiaoqu: s.xiaoqu, updatedAt: s.updatedAt }) as unknown as TripsState,
+      migrate: (persisted) => {
+        const p = (persisted ?? {}) as Partial<TripsState>;
+        return {
+          ...(persisted as TripsState),
+          visits: p.visits && typeof p.visits === 'object' ? p.visits : {},
+          xiaoqu: p.xiaoqu && typeof p.xiaoqu === 'object' ? p.xiaoqu : {},
+          updatedAt: typeof p.updatedAt === 'number' && Number.isFinite(p.updatedAt) ? p.updatedAt : 0,
+        };
+      },
+      // 初始化读取时逐条校验：无效记录丢弃并提示，不让损坏的本地存档拖垮启动
+      merge: (persisted, current) => {
+        const p = (persisted ?? {}) as Partial<TripsState>;
+        const visits: Record<string, Visit> = {};
+        let droppedV = 0;
+        for (const raw of Object.values(p.visits ?? {})) {
+          const v = sanitizeVisit(raw);
+          if (v) visits[v.key] = v;
+          else droppedV++;
+        }
+        const xiaoqu: Record<string, Xiaoqu> = {};
+        let droppedX = 0;
+        for (const raw of Object.values(p.xiaoqu ?? {})) {
+          const q = sanitizeXiaoqu(raw);
+          if (q) xiaoqu[q.key] = q;
+          else droppedX++;
+        }
+        if (droppedV + droppedX > 0) {
+          useStorageHealth.getState().report('corrupt', `本机存档中有 ${droppedV} 条足迹 / ${droppedX} 个小区未通过校验，已跳过；可尝试从数据文件或备份恢复。`, 'xingji.atlas.v1');
+        }
+        return {
+          ...current,
+          visits,
+          xiaoqu,
+          updatedAt: typeof p.updatedAt === 'number' && Number.isFinite(p.updatedAt) ? p.updatedAt : 0,
+        };
+      },
+      onRehydrateStorage: () => (_state, error) => {
+        if (error) {
+          useStorageHealth.getState().report('corrupt', `读取本机存档失败（${error instanceof Error ? error.message : String(error)}），已使用空数据启动。`, 'xingji.atlas.v1');
+        }
+      },
     }
   )
 );
@@ -249,6 +280,7 @@ interface UIState {
   toast: Toast | null;
   xqDialog: XqDialogState | null;
   settingsOpen: boolean;
+  persistenceOpen: boolean;
   navigate(ctxKeys: string[], selectedKey?: string | null): void;
   select(key: string | null): void;
   setTab(tab: Tab): void;
@@ -258,6 +290,8 @@ interface UIState {
   closeXiaoquDialog(): void;
   openSettings(): void;
   closeSettings(): void;
+  openPersistence(): void;
+  closePersistence(): void;
 }
 
 let toastSeq = 0;
@@ -269,6 +303,7 @@ export const useUI = create<UIState>()((set) => ({
   toast: null,
   xqDialog: null,
   settingsOpen: false,
+  persistenceOpen: false,
   navigate(ctxKeys, selectedKey = ctxKeys[ctxKeys.length - 1] ?? null) {
     // 任何层级跳转都回到「探索」页，保证侧栏与地图上下文一致
     set({ ctxKeys, selectedKey, tab: 'explore' });
@@ -297,6 +332,12 @@ export const useUI = create<UIState>()((set) => ({
   },
   closeSettings() {
     set({ settingsOpen: false });
+  },
+  openPersistence() {
+    set({ persistenceOpen: true });
+  },
+  closePersistence() {
+    set({ persistenceOpen: false });
   },
 }));
 

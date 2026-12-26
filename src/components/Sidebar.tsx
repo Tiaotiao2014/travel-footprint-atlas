@@ -4,6 +4,9 @@ import { useLit } from '../lib/hooks';
 import SearchBox from './SearchBox';
 import Explorer from './Explorer';
 import VisitsPanel from './VisitsPanel';
+import PersistenceBanner from './PersistenceBanner';
+import { usePersistence } from '../lib/persistence';
+import { useStorageHealth } from '../lib/safeStorage';
 
 function fmt(n: number): string {
   return n.toLocaleString('zh-CN');
@@ -98,7 +101,22 @@ export default function Sidebar() {
   const tab = useUI((s) => s.tab);
   const setTab = useUI((s) => s.setTab);
   const openSettings = useUI((s) => s.openSettings);
+  const openPersistence = useUI((s) => s.openPersistence);
   const visitsCount = useTrips((s) => Object.keys(s.visits).length);
+  const fileState = usePersistence((s) => s.fileState);
+  const handlePersisted = usePersistence((s) => s.handlePersisted);
+  const localAvailable = useStorageHealth((s) => s.localAvailable);
+  const storeLabel = !localAvailable
+    ? '仅本次会话'
+    : fileState === 'ready'
+      ? handlePersisted
+        ? '数据文件已连接'
+        : '数据文件（本次会话）'
+      : fileState === 'needs-permission'
+        ? '数据文件待授权'
+        : fileState === 'corrupt' || fileState === 'write-error' || fileState === 'error'
+          ? '数据文件异常'
+          : '浏览器本地存储';
 
   return (
     <aside className="atlas">
@@ -145,10 +163,24 @@ export default function Sidebar() {
         </button>
       </nav>
 
+      <PersistenceBanner />
+
       <div className="atlas-body">{tab === 'explore' ? <Explorer /> : <VisitsPanel />}</div>
 
       <footer className="atlas-foot">
         <span className="atlas-foot-left">
+          <button
+            type="button"
+            className="foot-link"
+            onClick={openPersistence}
+            title={`数据与备份（${storeLabel}）`}
+          >
+            <svg viewBox="0 0 20 20" width="12" height="12" aria-hidden="true">
+              <ellipse cx="10" cy="5" rx="6" ry="2.4" fill="none" stroke="currentColor" strokeWidth="1.3" />
+              <path d="M4 5v5c0 1.3 2.7 2.4 6 2.4s6-1.1 6-2.4V5M4 10v5c0 1.3 2.7 2.4 6 2.4s6-1.1 6-2.4v-5" fill="none" stroke="currentColor" strokeWidth="1.3" />
+            </svg>
+            数据
+          </button>
           <button type="button" className="foot-link" onClick={openSettings} title="偏好设置（底图 · 启动视图 · 显示）">
             <svg viewBox="0 0 20 20" width="12" height="12" aria-hidden="true">
               <circle cx="10" cy="10" r="2.6" fill="none" stroke="currentColor" strokeWidth="1.4" />
@@ -161,7 +193,9 @@ export default function Sidebar() {
             </svg>
             设置
           </button>
-          <span>纯本地存储 · 无账号 · 无遥测</span>
+          <span className={'foot-status is-' + (fileState === 'ready' && handlePersisted ? 'ok' : !localAvailable ? 'bad' : 'local')} title={`当前保存方式：${storeLabel}；点击左侧「数据」查看与备份`}>
+            {storeLabel} · 无账号 · 无遥测
+          </span>
         </span>
         <span>AGPL-3.0</span>
       </footer>

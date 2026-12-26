@@ -298,13 +298,14 @@ npm run build-cn-subcounty    →  scripts/build-cn-subcounty.mjs    →  public
 
 ## 6. 存储与备份
 
-- **持久化**：`localStorage['xingji.atlas.v1']`（zustand `persist`，只持久化 `visits` 与 `xiaoqu`；旧版仅含 `visits` 的存档自动兼容合并）。
+- **持久化**：以磁盘数据文件为主、`localStorage['xingji.atlas.v1']` 为热副本 / 兜底（见 §6.3）。localStorage 里存 `visits`、`xiaoqu` 与 `updatedAt`；旧版仅含 `visits` 的存档自动兼容合并。
   ```ts
   interface Visit { key: string; name: string; path: string; level: Level; date?: string; note?: string; createdAt: number }
+  // 持久化状态：{ visits: Record<string, Visit>, xiaoqu: Record<string, Xiaoqu>, updatedAt: number }
   ```
   `path` 为完整路径（含自身；国家为所属大洲），直接由盖章时的名册生成，导入时不依赖当时目录是否已加载。
-- **导出**：`{ app: 'xingji-atlas', version: 2, exportedAt, visits: [...], xiaoqu: [...] }`，文件名 `xingji-footprints-YYYYMMDD.json`。
-- **导入**：兼容 v1（仅 `visits`）、v2（含 `xiaoqu`）或裸 `visits` 数组；按 key 合并覆盖，校验 key 前缀合法（`c/p/m/a/s/v/x`）；先导小区再导足迹；上限：日期截断 10 位、备注 500 字、小区名称 60 字、地址 120 字。
+- **导出**：`{ app: 'xingji-atlas', version: 3, updatedAt, savedAt, visits: [...], xiaoqu: [...], integrity: { algorithm: 'SHA-256', digest } }`，文件名 `xingji-footprints-YYYYMMDD.json`（与磁盘数据文件同构）。
+- **导入**：兼容 v0 裸 `visits` 数组、v1（仅 `visits`）、v2（`visits`+`xiaoqu`）、v3；逐条校验 key 前缀（`c/r/p/m/a/s/v/x`）、字段类型与长度；先导小区再导足迹；支持合并或替换；非法记录跳过并计数提示。
 - **清空**：二次确认（原生 `confirm`），提示先导出。
 - 所有修改（盖章、撤销、日期、备注、删除、导入）即时落盘，无「保存」按钮。
 
@@ -343,6 +344,100 @@ npm run build-cn-subcounty    →  scripts/build-cn-subcounty.mjs    →  public
 - **边界**：离线包只缓存底图资源；应用壳、行政边界、足迹数据来自本地静态文件 / localStorage；离线包不包含地形 DEM 与 CJK 字库（中文标注可能缺省），切换未缓存的底图样式会回退纸面；完整离线浏览需在联网时先生成对应范围与细节的离线包，并在同一浏览器配置下使用。
 
 
+
+### 6.3 用户数据持久化（磁盘数据文件 + 浏览器兜底）
+
+**目标**：页面刷新、关闭重开、清理浏览器缓存 / 站点数据、换浏览器后仍能恢复用户数据；并明确纯本地 Web 的能力边界。
+
+#### 6.3.1 持久化数据范围与字段
+
+| 部分 | 字段 | 说明 |
+| --- | --- | --- |
+| 足迹 `visits` | `key`、`name`、`path`、`level`、`date?`、`note?`、`createdAt` | `key` 前缀 `c/r/p/m/a/s/v/x`；`level` 由 key 推导不信任外部值；`date` 仅接受 `YYYY-MM-DD`；`note` ≤ 500 字 |
+| 小区 `xiaoqu` | `key`、`villageCode`、`villageName`、`villagePath`、`name`、`category?`、`builtYear?`、`households?`、`address?`、`developer?`、`createdAt`、`updatedAt?` | `key = x:村代码:本地id`；名称 ≤ 60、地址 ≤ 120、开发商 ≤ 60、建成年份 4 位；非法记录丢弃 |
+| 元数据 | `updatedAt`（用户数据最后修改时间）、`version`、`integrity`、`savedAt` | 用于新旧比较与完整性校验，不属于业务字段 |
+
+**不进入数据文件**（浏览器本地，清理站点数据会重置）：偏好设置（`xingji.settings.v1`）、离线底图包清单与 Cache Storage 瓦片、目录句柄所在的 IndexedDB `xingji-persist`（只存句柄）、区划 / 水系 / 地标 / 地域介绍等只读静态数据（随应用版本提供）。
+
+#### 6.3.2 存储介质与文件格式
+
+- **主存储**：用户选定的本地文件夹（File System Access API `showDirectoryPicker`，仅 Chromium 桌面且 https / localhost）。写入两个文件：
+  - `xingji-atlas.json`：当前数据（v3，缩进 2 空格）；
+  - `xingji-atlas.bak.json`：每次覆盖主文件前复制上一份**仍能通过解析校验**的旧主文件；损坏的主文件不会污染备份。
+  - 损坏原件另存为 `xingji-atlas-corrupt-{timestamp}.json`。
+- **文件结构**：
+  ```json
+  {
+    "app": "xingji-atlas",
+    "version": 3,
+    "updatedAt": 1798278497000,
+    "savedAt": "2026-12-26T09:48:17.000Z",
+    "visits": [ { "key": "a:330106", "name": "西湖区", "path": "中国 / 浙江省 / 杭州市", "level": "county", "date": "2026-04-05", "note": "…", "createdAt": 1798278497000 } ],
+    "xiaoqu": [ { "key": "x:330106002051:abc123", "villageCode": "330106002051", "villageName": "上保社区", "villagePath": "中国 / … / 上保社区", "name": "北山雅苑", "createdAt": 1798278497000 } ],
+    "integrity": { "algorithm": "SHA-256", "digest": "…64 位十六进制…" }
+  }
+  ```
+  摘要计算：对 `{app, version, updatedAt, visits, xiaoqu}` 按固定字段顺序规整、按 key 排序后 JSON 序列化再 SHA-256（`crypto.subtle` 不可用时退化 FNV-1a 并在 algorithm 标明）。
+- **浏览器热副本**：`localStorage['xingji.atlas.v1']`（zustand persist v2，`{state:{visits,xiaoqu,updatedAt},version:2}`），每次改动同步写入；读取失败 / 损坏不影响启动。使用 `createSafeJSONStorage`（`src/lib/safeStorage.ts`）统一捕获读写异常、配额错误与 JSON 解析失败。
+- **目录句柄**：`IndexedDB xingji-persist / handles / dataDir` 只保存 `FileSystemDirectoryHandle`；刷新 / 重开自动取回并检查权限。若 IndexedDB 不可用，则本次会话仍可写文件夹，但下次需重新绑定（状态栏标「仅本次会话」）。
+
+#### 6.3.3 初始化读取顺序
+
+模块加载：zustand persist 先从 localStorage 同步恢复，并在 `merge` 中逐条校验；随后 `initPersistence()`（App 启动时与 `boot()` 并行调用）：
+
+1. 无 `showDirectoryPicker`：`fileState='unsupported'`，仅用 localStorage + 手动导出 / 导入。
+2. 未绑定句柄：`fileState='unbound'`，沿用 localStorage 数据。
+3. 有句柄：`queryPermission({mode:'readwrite'})`：
+   - `granted` → 读取值文件并比较（下述规则）；
+   - `prompt` / `denied` → `fileState='needs-permission'`，保留本机数据，横幅提示点击一次「授权并恢复」。
+4. 目录无数据文件：把当前本机数据（含空数据）写入新建 `xingji-atlas.json`，来源记 `local`。
+5. 目录有有效文件：
+   - **自动恢复**：文件与本机都有数据时比较 `updatedAt`（新者优先，相等以文件为准）；仅文件有数据而本机为空时载入文件；本机较新则把本机写回文件。载入文件会同时更新 store、小区名册与 localStorage 热副本。
+   - **手动绑定 / 重新读取**：以文件内容为准（用户显式选择该文件夹 / 要求读取）；若文件为空而本机有数据，则写回本机数据。
+6. 文件损坏 → 自动尝试备份（见 6.3.6）。
+
+#### 6.3.4 增删改更新规则
+
+- 触发范围：盖章 / 撤销、日期 / 备注修改、小区新增 / 编辑 / 删除、导入合并 / 替换、载入示例、清空等任何导致 `visits` 或 `xiaoqu` 引用变化的操作。
+- `useTrips.subscribe` 检测到变化后：先补写 `updatedAt = Date.now()`（写回 localStorage），置 `dirty=true`，350ms 防抖后调用 `saveToBoundFolderNow()`。页面 `visibilitychange → hidden` 与 `pagehide` 时立即冲刷未写入改动。
+- 写入串行队列（`saveChain`）避免并发写；每次写：读取旧主文件 → 若旧文件可解析校验则写入 `.bak` → 用 `createWritable()` 写临时文件后原子替换主文件 → 更新 `lastSavedAt` / `dirty`。保存过程中再有修改不会丢失：写完后比较当前 `updatedAt` 与落盘 `updatedAt`，仍不一致则保持 `dirty` 并再调度一次。
+- 从文件载入 / 导入替换时使用 `applyingRemote` 标志抑制自动保存回环；替换导入把 `updatedAt` 提升为当前时间，使其成为最新。
+- 未绑定 / 不支持 / 待授权 / 损坏暂停时：仍同步写 localStorage；有句柄且状态恢复后，下一次改动或手动「立即写入」写入文件。
+
+#### 6.3.5 版本兼容与校验策略
+
+- **版本**：当前 v3。读取支持 v0（裸 `visits` 数组）、v1（仅 `visits`）、v2（`visits` + `xiaoqu`，无 `updatedAt` 时从 `exportedAt` 或记录 `createdAt` 推导）；带 `app` 字段时必须等于 `xingji-atlas`；版本高于 v3 时尽力读取已知字段并给出警告；未知字段一律忽略，不回写未知格式。
+- **字段校验**：`sanitizeVisit`（`src/lib/records.ts`）与 `sanitizeXiaoqu`（`src/lib/xiaoqu.ts`）逐条执行；key 不合法、类型错误丢弃并计数；越界文本截断；重复 key 后者覆盖前者。文件中「声称有记录但全部无效」判定为 `corrupt`，避免静默变成空数据。
+- **完整性**：重算 SHA-256 与 `integrity.digest` 比较：一致 = `verified`；旧文件无摘要 = `missing`；不一致 = 仍按通过字段校验的记录恢复并明确提示「可能被外部修改或部分损坏」。
+- **localStorage**：zustand v1 → v2 通过 `migrate` 迁移；损坏 JSON 由存储适配器保留原文到 `xingji.atlas.v1.corrupt` 并返回空状态，启动不崩溃。
+
+#### 6.3.6 故障与降级矩阵
+
+| 场景 | 行为 | 用户可见 |
+| --- | --- | --- |
+| localStorage 不可用（隐私模式 / 被禁用） | `safeLocalStorage` 捕获异常；应用以内存数据运行；不抛未捕获异常 | 页脚「仅本次会话」；红色横幅「本机浏览器存储不可用…绑定数据文件夹或导出备份」；数据弹窗告警 |
+| localStorage 配额已满（`QuotaExceededError`） | 写失败被捕获，内存数据保留；若已绑定文件仍写文件；不丢当前会话操作 | 横幅「浏览器本地存储已满…」；页脚「仅本次会话」；弹窗告警 |
+| localStorage 读取损坏 | 忽略存档、保留 `.corrupt` 副本、以空数据启动；若绑定有效文件则从文件恢复 | 横幅与弹窗告警「本机存档损坏…」 |
+| 文件权限 `prompt` / `denied` | 不自动读取，保留本机数据；`needs-permission` | 黄色横幅 + 「授权」按钮；弹窗显示「授权并恢复」「重新绑定」 |
+| 文件写入失败（磁盘满 / 权限被收回 / 被占用） | 捕获异常；`write-error`；保留内存与 localStorage；不覆盖旧主文件（原子写失败保留原文件） | 红色横幅「写入数据文件失败…」；弹窗「立即写入」重试 / 导出备份 |
+| 主文件 JSON 损坏 / 校验失败且无法解析 | 另存 `xingji-atlas-corrupt-*.json` → 尝试 `.bak`；备份有效则恢复并回写主文件；备份也无效 → `corrupt` 暂停自动写入 | 弹窗警告恢复自备份；彻底损坏时红色横幅 + 可导入备份 / 用本机数据重建 / 导出 |
+| 主文件摘要不一致但可解析 | 仍载入通过校验的记录，提示校验不一致；不视为致命错误 | 弹窗 warnings 列出 |
+| IndexedDB 不可用 / 句柄保存失败 | 文件夹仍可读写，但句柄不持久化 | 弹窗提示「仅本次会话」，下次需重新绑定 |
+| 浏览器不支持 File System Access API | `unsupported`；仅 localStorage + 导出 / 导入 | 页脚「浏览器本地存储」；弹窗说明支持范围与替代方案 |
+| 导入非法文件（非 JSON / 其他 app / 字段全无效） | 抛 `UserDataParseError`，不修改当前数据 | 弹窗 / 足迹页显示具体错误 |
+
+#### 6.3.7 清理站点数据边界与不可恢复场景
+
+- **清理浏览器缓存 / 站点数据会清掉**：localStorage 热副本、IndexedDB 中的文件夹句柄、偏好设置（`xingji.settings.v1`）、离线底图清单与 Cache Storage 瓦片。
+- **不会清掉**：用户选定文件夹里的 `xingji-atlas.json`、`xingji-atlas.bak.json`（操作系统上的普通文件）。
+  - 若仍保留句柄且权限有效：重新打开自动读磁盘文件恢复；
+  - 若句柄被清 / 权限收回：进入「数据」重新绑定或授权同一文件夹即可恢复（文件还在）；
+  - 若文件与本机 `updatedAt` 不同：自动恢复取较新者；手动绑定以文件为准（注意本机未写入文件的改动会被文件覆盖，建议先导出或先手动写入）。
+- **换浏览器 / 换设备**：纯本地网页无法跨浏览器自动发现文件，也没有账号 / 云同步。做法是在新浏览器打开应用 → 「数据」→「绑定数据文件夹」选择同一文件夹（文件有效则载入），或「导入并替换本机」选择导出的 JSON（v3/v2/v1 均可）。实现中不包含任何上传或远程同步逻辑。
+- **不可恢复场景**：磁盘数据文件与备份都被删除（或文件夹不可访问）、且没有导出过 JSON；或站点数据与本地文件都丢失。此时浏览器无法找回，只能从历史导出恢复。
+- **非 Chromium 或无 File System Access API 的环境**：自动写盘不可用，退化为 localStorage + 手动导出 / 导入；清理站点数据即丢失，需靠导出文件恢复。
+- **入口与状态**：侧栏页脚「数据」按钮打开 `PersistenceDialog`（状态卡、数据概况、绑定 / 授权 / 写入 / 读取 / 解除 / 重建、导出替换合并、字段范围、规则与边界说明）；页脚文字实时显示「数据文件已连接 / 待授权 / 异常 / 浏览器本地存储 / 仅本次会话」；`PersistenceBanner` 仅在需要处理的异常状态出现。
+
 ---
 
 ## 7. 技术栈与目录
@@ -366,9 +461,12 @@ npm run build-cn-subcounty    →  scripts/build-cn-subcounty.mjs    →  public
 │  │      store.ts           足迹与小区持久化 store / UI store / 启动数据
 │  │      xiaoqu.ts          小区实体、校验、名册同步
 │  │      settings.ts        偏好设置 store 与底图 / 视图选项
+│  │      safeStorage.ts      localStorage 安全封装、存储健康状态与损坏保留
+│  │      records.ts          足迹记录校验（共享给本地恢复与文件导入）
+│  │      persistence.ts      本地数据文件绑定 / 校验 / 备份 / 自动保存 / 导入导出
 │  │      hooks.ts           useAsync、useLit
 │  │      demoData.ts        示例足迹与小区（生成物）
-│  ├─ components/            Sidebar / SearchBox / Explorer / VisitsPanel / MapView / FocusCard / SealToast / XiaoquDialog / SettingsDialog
+│  ├─ components/            Sidebar / SearchBox / Explorer / VisitsPanel / MapView / FocusCard / SealToast / XiaoquDialog / SettingsDialog / PersistenceDialog / PersistenceBanner
 │  ├─ App.tsx  main.tsx  styles.css
 └─ public/data               （见 §5）
 ```
@@ -395,7 +493,7 @@ npm run build-cn-subcounty    →  scripts/build-cn-subcounty.mjs    →  public
 5. **村级检索范围**：全量 62 万村名不入启动索引；仅在已展开的区县分片内可搜。国家 / 省 / 市 / 区县始终可拼音检索；境外一级行政区暂不进入全局搜索索引。
 6. **边界年份口径**：目录为统计局 2023 年代码；DataV 边界为高德现行区划，个别近年撤并（如部分区县改名 / 拆分）可能与名录存在细微出入。
 7. **地图合规**：DataV 边界按其原始口径处理；本项目定位为本地个人工具，如需在中国境内公开发布地图服务，请自行完成审图号等合规评估。
-8. **单设备**：依赖浏览器 `localStorage`（约 5 MB 上限，本产品数据量远低于此）；换设备用导出 / 导入 JSON。
+8. **数据存储与设备边界**：浏览器 `localStorage` 仅作热副本与兜底（约 5 MB 上限，清理站点数据会清空）；持久副本依赖用户绑定的本地数据文件夹（File System Access API，仅桌面 Chromium + https/localhost）。换浏览器 / 换设备需手动绑定同一文件夹或导入导出的 JSON；不提供账号或云同步。详 §6.3。
 9. **浏览器要求**：需支持 WebGL2 的桌面浏览器（Chrome / Edge / Firefox / Safari 近两年版本）。
 10. **地域介绍收录范围**：人工整理仅覆盖 104 个重点地区（中国、34 个省级行政区、28 个地市、12 个区县、29 个国家），未收录地区不显示该区块；乡镇 / 村 / 小区层级不设介绍；文案为静态内容，不随区划调整自动更新。
 11. **每日自动更新范围**：每个本地自然日最多执行一次，仅刷新当前底图样式并更新地图 / 缓存样式；不更新静态区划数据与离线瓦片本体；网络失败不记当日完成、下个触发点重试。
