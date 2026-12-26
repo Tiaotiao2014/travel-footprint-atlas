@@ -1,9 +1,8 @@
-import { useMemo, useRef } from 'react';
+import { useMemo } from 'react';
 import { DEMO_VISITS, DEMO_XIAOQU } from '../lib/demoData';
 import type { Visit } from '../lib/data';
 import { LEVEL_GRAIN, LEVEL_LABEL } from '../lib/keys';
 import { useTrips, useUI } from '../lib/store';
-import { downloadUserDataFile, importUserDataText } from '../lib/persistence';
 
 export default function VisitsPanel() {
   const visits = useTrips((s) => s.visits);
@@ -11,40 +10,11 @@ export default function VisitsPanel() {
   const remove = useTrips((s) => s.remove);
   const xiaoqu = useTrips((s) => s.xiaoqu);
   const openXiaoquDialog = useUI((s) => s.openXiaoquDialog);
-  const fileRef = useRef<HTMLInputElement>(null);
 
   const list = useMemo(() => Object.values(visits).sort((a, b) => b.createdAt - a.createdAt), [visits]);
   const countryCount = list.filter((v) => v.level === 'country').length;
 
   const notify = (title: string, sub?: string) => useUI.getState().showToast({ kind: 'info', title, sub });
-
-  const exportJson = async () => {
-    try {
-      await downloadUserDataFile();
-      const xqCount = Object.keys(useTrips.getState().xiaoqu).length;
-      notify('已导出数据文件（v3）', `${list.length} 条足迹${xqCount ? ` · ${xqCount} 个小区` : ''}`);
-    } catch (e) {
-      notify('导出失败', e instanceof Error ? e.message : String(e));
-    }
-  };
-
-  const importJson = async (file: File) => {
-    try {
-      const text = await file.text();
-      const r = await importUserDataText(text, 'merge');
-      if (r.visitsAdded === 0 && r.xiaoquAdded === 0) {
-        notify('没有可导入的内容', r.warnings[0] ?? '请检查文件格式');
-      } else {
-        notify(
-          '导入完成',
-          `已合并 ${r.visitsAdded} 条足迹${r.xiaoquAdded ? ` · ${r.xiaoquAdded} 个小区` : ''}${r.warnings.length ? ` · ${r.warnings.length} 条提示` : ''}`,
-        );
-      }
-      useUI.getState().setTab('visits');
-    } catch (e) {
-      notify('导入失败', e instanceof Error ? e.message : '文件不是有效的足迹 JSON');
-    }
-  };
 
   const seed = () => {
     useTrips.getState().seedXiaoqu(DEMO_XIAOQU);
@@ -55,7 +25,7 @@ export default function VisitsPanel() {
 
   const clearAll = () => {
     if (list.length === 0) return;
-    if (window.confirm(`确定清空全部 ${list.length} 条足迹？\n此操作不可恢复，建议先「导出备份」。`)) {
+    if (window.confirm(`确定清空全部 ${list.length} 条足迹？\n此操作不可恢复，建议先到「设置 → 数据导入 / 导出」导出备份。`)) {
       useTrips.getState().clear();
       notify('已清空全部足迹');
     }
@@ -64,30 +34,16 @@ export default function VisitsPanel() {
   return (
     <div className="visits">
       <div className="visits-actions">
-        <button type="button" className="btn" onClick={() => void exportJson()} disabled={list.length === 0}>
-          导出备份
-        </button>
-        <button type="button" className="btn" onClick={() => fileRef.current?.click()}>
-          导入合并
-        </button>
         <button type="button" className="btn" onClick={seed}>
           载入示例足迹
         </button>
         <button type="button" className="btn danger" onClick={clearAll} disabled={list.length === 0}>
           清空
         </button>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="application/json,.json"
-          hidden
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) void importJson(f);
-            e.target.value = '';
-          }}
-        />
       </div>
+      <p className="visits-hint">
+        备份导出与导入恢复已统一移至页脚「设置 → 数据导入 / 导出」；本页只负责查看、编辑与清空足迹。
+      </p>
 
       {list.length === 0 ? (
         <div className="empty">
@@ -98,7 +54,7 @@ export default function VisitsPanel() {
           <p>
             在「探索」里点任意地名右侧的圆圈即可盖章；中国的足迹可以逐级深入到乡镇与村。
             <br />
-            数据保存在本机浏览器；建议在页脚「数据」里绑定本地数据文件夹，清理浏览器数据或换浏览器后也能恢复。
+            数据保存在本机浏览器；页脚「数据」可绑定本地数据文件夹长期保存，「设置 → 数据导入 / 导出」可导出备份或从备份恢复。
           </p>
           <button type="button" className="btn primary" onClick={seed}>
             载入一组示例足迹看看

@@ -57,6 +57,17 @@ export function xiaoquSubtitle(q: Xiaoqu): string {
   return parts.join(' · ');
 }
 
+/** 返回小区记录未通过校验的具体原因；通过则返回 null */
+export function xiaoquIssue(raw: unknown): string | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return '记录不是对象';
+  const r = raw as Record<string, unknown>;
+  if (typeof r.key !== 'string' || !r.key) return '缺少 key 字段';
+  if (!/^x:\d{12}:[\w-]+$/.test(r.key)) return 'key 格式无效（应为 x:12位村代码:本地id）';
+  const name = typeof r.name === 'string' ? r.name.trim() : '';
+  if (!name) return '缺少小区名称';
+  return null;
+}
+
 export function sanitizeXiaoqu(raw: unknown): Xiaoqu | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;

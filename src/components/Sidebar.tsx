@@ -173,7 +173,7 @@ export default function Sidebar() {
             type="button"
             className="foot-link"
             onClick={openPersistence}
-            title={`数据与备份（${storeLabel}）`}
+            title={`数据文件夹与持久化状态（${storeLabel}）`}
           >
             <svg viewBox="0 0 20 20" width="12" height="12" aria-hidden="true">
               <ellipse cx="10" cy="5" rx="6" ry="2.4" fill="none" stroke="currentColor" strokeWidth="1.3" />
@@ -181,7 +181,7 @@ export default function Sidebar() {
             </svg>
             数据
           </button>
-          <button type="button" className="foot-link" onClick={openSettings} title="偏好设置（底图 · 启动视图 · 显示）">
+          <button type="button" className="foot-link" onClick={openSettings} title="设置（底图 · 显示 · 离线底图 · 数据导入 / 导出）">
             <svg viewBox="0 0 20 20" width="12" height="12" aria-hidden="true">
               <circle cx="10" cy="10" r="2.6" fill="none" stroke="currentColor" strokeWidth="1.4" />
               <path
@@ -193,7 +193,7 @@ export default function Sidebar() {
             </svg>
             设置
           </button>
-          <span className={'foot-status is-' + (fileState === 'ready' && handlePersisted ? 'ok' : !localAvailable ? 'bad' : 'local')} title={`当前保存方式：${storeLabel}；点击左侧「数据」查看与备份`}>
+          <span className={'foot-status is-' + (fileState === 'ready' && handlePersisted ? 'ok' : !localAvailable ? 'bad' : 'local')} title={`当前保存方式：${storeLabel}；「数据」管理本地文件夹，「设置」内可导入 / 导出备份`}>
             {storeLabel} · 无账号 · 无遥测
           </span>
         </span>

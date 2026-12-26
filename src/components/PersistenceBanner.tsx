@@ -19,7 +19,7 @@ export default function PersistenceBanner() {
 
   if (!health.localAvailable) {
     tone = 'bad';
-    text = '本机浏览器存储不可用：改动仅保留在内存，请绑定数据文件夹或导出备份。';
+    text = '本机浏览器存储不可用：改动仅保留在内存，请绑定数据文件夹或在「设置 → 数据导入 / 导出」导出备份。';
     action = 'open';
     actionLabel = '处理';
   } else if (p.fileState === 'needs-permission') {
@@ -34,7 +34,7 @@ export default function PersistenceBanner() {
     actionLabel = '查看';
   } else if (p.fileState === 'write-error') {
     tone = 'bad';
-    text = '写入数据文件失败：最新改动仅在本机存储中，请重试或导出备份。';
+    text = '写入数据文件失败：最新改动仅在本机存储中，请重试或在「设置 → 数据导入 / 导出」导出备份。';
     action = 'open';
     actionLabel = '查看';
   } else if (p.fileState === 'error') {
@@ -44,7 +44,7 @@ export default function PersistenceBanner() {
     actionLabel = '查看';
   } else if (health.issue && health.issue.kind === 'quota') {
     tone = 'warn';
-    text = '浏览器本地存储已满：最新改动可能只存在于当前会话，请绑定数据文件夹或导出备份。';
+    text = '浏览器本地存储已满：最新改动可能只存在于当前会话，请绑定数据文件夹或导出备份（设置 → 数据导入 / 导出）。';
     action = 'open';
     actionLabel = '处理';
   } else if (health.issue && health.issue.kind === 'corrupt') {

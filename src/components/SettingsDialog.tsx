@@ -20,6 +20,7 @@ import {
   type OfflineScope,
 } from '../lib/offline';
 import { useUI } from '../lib/store';
+import DataTransferSection from './DataTransferSection';
 
 function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
@@ -395,6 +396,8 @@ export default function SettingsDialog() {
             </div>
           </div>
         </section>
+
+        <DataTransferSection />
 
         <div className="st-foot">
           <span className="st-saved" key={flash} role="status">

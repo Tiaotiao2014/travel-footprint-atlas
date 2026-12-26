@@ -4454,3 +4454,318 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     transition: none;
   }
 }
+
+/* ==========================================================================
+   设置 · 数据导入 / 导出
+   ========================================================================== */
+
+.visits-hint {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--ink-3);
+}
+
+.dt-section .st-head p {
+  margin-top: 2px;
+}
+
+.dt-card {
+  margin-top: 10px;
+  padding: 10px 12px 11px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: rgba(255, 252, 246, 0.55);
+}
+
+.dt-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.dt-card-head h4 {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--ink);
+}
+
+.dt-count {
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.dt-rules {
+  margin: 8px 0 0;
+  display: grid;
+  gap: 4px;
+}
+
+.dt-rules > div {
+  display: grid;
+  grid-template-columns: 5.5em minmax(0, 1fr);
+  gap: 8px;
+}
+
+.dt-rules dt {
+  font-family: var(--serif);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--gold);
+}
+
+.dt-rules dd {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.62;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.dt-rules code,
+.dt-error code,
+.dt-notice code {
+  padding: 0 3px;
+  font-family: var(--latin);
+  font-size: 11px;
+  color: var(--ink);
+  background: rgba(33, 29, 23, 0.07);
+  border-radius: 2px;
+}
+
+.dt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 9px;
+}
+
+.dt-actions .btn {
+  min-height: 30px;
+  padding: 0 11px;
+  font-size: 12px;
+}
+
+.dt-note {
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--ink-3);
+}
+
+.dt-mode {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.dt-mode-hint {
+  flex: 1 1 100%;
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--ink-3);
+}
+
+.dt-progress {
+  margin-top: 9px;
+}
+
+.dt-error {
+  margin-top: 9px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--seal);
+  background: rgba(192, 57, 42, 0.08);
+  font-size: 11.5px;
+  line-height: 1.62;
+  color: var(--seal-deep);
+}
+
+.dt-error strong {
+  display: block;
+  font-family: var(--serif);
+  font-size: 12.5px;
+  letter-spacing: 0.03em;
+}
+
+.dt-error p {
+  margin: 3px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.dt-error-tips {
+  margin: 6px 0 0;
+  padding-left: 16px;
+  font-size: 11px;
+  color: var(--ink-2);
+}
+
+.dt-preview,
+.dt-result-box {
+  margin-top: 9px;
+  padding: 9px 10px 10px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 2px;
+  background: rgba(168, 133, 74, 0.05);
+}
+
+.dt-preview-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dt-preview-head strong {
+  font-family: var(--serif);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+}
+
+.dt-preview-head span {
+  font-size: 11px;
+  color: var(--ink-3);
+  overflow-wrap: anywhere;
+}
+
+.dt-integrity {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 1px 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+  font-size: 11px;
+  color: var(--ink-2);
+}
+
+.dt-integrity.is-verified {
+  border-color: var(--teal);
+  color: var(--teal);
+}
+
+.dt-integrity.is-mismatch {
+  border-color: var(--seal);
+  color: var(--seal-deep);
+}
+
+.dt-preview-facts {
+  margin: 7px 0 0;
+  display: grid;
+  gap: 5px;
+}
+
+.dt-preview-facts > div {
+  display: grid;
+  grid-template-columns: 5.5em minmax(0, 1fr);
+  gap: 8px;
+}
+
+.dt-preview-facts dt {
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.dt-preview-facts dd {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.62;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.dt-preview-facts b {
+  color: var(--ink);
+}
+
+.dt-issues {
+  margin-top: 7px;
+  font-size: 11px;
+  color: var(--seal-deep);
+}
+
+.dt-issues-title {
+  margin: 0;
+}
+
+.dt-issues ul {
+  margin: 3px 0 0;
+  padding-left: 16px;
+  line-height: 1.6;
+}
+
+.dt-warnings {
+  margin: 7px 0 0;
+  padding-left: 16px;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+
+.dt-notice {
+  margin: 7px 0 0;
+  padding: 5px 8px;
+  border-left: 2px solid var(--gold);
+  background: rgba(168, 133, 74, 0.1);
+  font-size: 11px;
+  line-height: 1.58;
+  color: var(--ink-2);
+}
+
+.dt-notice.is-bad {
+  border-left-color: var(--seal);
+  background: rgba(192, 57, 42, 0.08);
+  color: var(--seal-deep);
+}
+
+.dt-result {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.dt-result.is-ok {
+  color: var(--teal);
+}
+
+.dt-result.is-bad {
+  color: var(--seal-deep);
+}
+
+.dt-result-box .dt-result {
+  margin-top: 0;
+}
+
+.dt-result-list {
+  margin: 6px 0 0;
+  padding-left: 16px;
+  display: grid;
+  gap: 2px;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+
+.dt-result-list b {
+  color: var(--ink);
+}
+
+.dt-result-box .dt-note {
+  margin: 6px 0 0;
+}
+
+@media (max-width: 780px) {
+  .dt-rules > div,
+  .dt-preview-facts > div {
+    grid-template-columns: 1fr;
+    gap: 1px;
+  }
+}

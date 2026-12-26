@@ -5,14 +5,11 @@ import {
   DATA_BACKUP,
   DATA_FILE,
   dismissPersistenceError,
-  downloadUserDataFile,
-  importUserDataText,
   readFromBoundFolder,
   rebuildDataFile,
   saveToBoundFolderNow,
   unbindDataFolder,
   usePersistence,
-  type ImportResult,
 } from '../lib/persistence';
 import { useStorageHealth } from '../lib/safeStorage';
 import { useTrips, useUI } from '../lib/store';
@@ -43,10 +40,7 @@ export default function PersistenceDialog() {
   const p = usePersistence();
   const health = useStorageHealth();
   const dialogRef = useRef<HTMLDivElement>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
-  const importModeRef = useRef<'replace' | 'merge'>('replace');
   const [localError, setLocalError] = useState<string | null>(null);
-  const [lastImport, setLastImport] = useState<ImportResult | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
 
   useEffect(() => {
@@ -78,27 +72,6 @@ export default function PersistenceDialog() {
         return;
       }
       if (okMsg) showToast({ kind: 'info', title: okMsg, sub: okSub });
-    } catch (e) {
-      setLocalError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const onImportFile = async (file: File) => {
-    const mode = importModeRef.current;
-    setBusyAction('import');
-    setLocalError(null);
-    try {
-      const text = await file.text();
-      const r = await importUserDataText(text, mode);
-      setLastImport(r);
-      showToast({
-        kind: 'info',
-        title: mode === 'replace' ? '已从数据文件恢复' : '已合并导入',
-        sub: `${mode === 'replace' ? r.visitsAdded : r.visitsAdded} 条足迹 · ${r.xiaoquAdded} 个小区${r.warnings.length ? ` · ${r.warnings.length} 条提示` : ''}`,
-      });
-      useUI.getState().setTab('visits');
     } catch (e) {
       setLocalError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -177,13 +150,13 @@ export default function PersistenceDialog() {
               <>当前数据仅存于本机浏览器 localStorage：刷新或重开通常可用，但清理站点数据、换浏览器 / 换设备后会丢失。绑定一个本地文件夹即可把数据写入独立于浏览器的磁盘文件。</>
             )}
             {p.fileState === 'unsupported' && (
-              <>当前浏览器不支持 File System Access API（需桌面 Chromium 内核且通过 https / localhost 打开）。请用下方「导出 / 导入数据文件」手动备份恢复；浏览器存储不可用或清理站点数据时，无法自动恢复。</>
+              <>当前浏览器不支持 File System Access API（需桌面 Chromium 内核且通过 https / localhost 打开）。请用「设置 → 数据导入 / 导出」手动备份恢复；浏览器存储不可用或清理站点数据时，无法自动恢复。</>
             )}
             {p.fileState === 'corrupt' && (
-              <>主文件与备份均无法通过校验。损坏原件已尽量另存为 <code>xingji-atlas-corrupt-*.json</code>；为防止覆盖可恢复内容，已暂停自动写入。可导入备份、用本机数据重建文件，或导出当前数据另存。</>
+              <>主文件与备份均无法通过校验。损坏原件已尽量另存为 <code>xingji-atlas-corrupt-*.json</code>；为防止覆盖可恢复内容，已暂停自动写入。可在「设置 → 数据导入 / 导出」导入备份或导出当前数据另存，或用本机数据重建文件。</>
             )}
             {p.fileState === 'write-error' && (
-              <>最新改动仍尽量保留在内存与本机浏览器存储中；请检查磁盘空间、文件权限或文件是否被其他程序占用，然后点「立即写入」重试。</>
+              <>最新改动仍尽量保留在内存与本机浏览器存储中；请检查磁盘空间、文件权限或文件是否被其他程序占用，然后点「立即写入」重试；也可在「设置 → 数据导入 / 导出」导出备份。</>
             )}
             {p.fileState === 'error' && <>请查看下方错误信息；可以重新绑定文件夹，或继续使用浏览器存储并导出备份。</>}
           </p>
@@ -316,76 +289,20 @@ export default function PersistenceDialog() {
           {p.fileState !== 'ready' && p.fileState !== 'unsupported' && p.fileState !== 'needs-permission' && p.dirName && (
             <p className="pd-hint">上次绑定目录：{p.dirName}</p>
           )}
-        </section>
-
-        {/* 导出导入 */}
-        <section className="pd-section" aria-label="导出导入">
-          <h3>导出 / 导入数据文件（JSON v3）</h3>
-          <div className="pd-actions">
-            <button
-              type="button"
-              className="btn"
-              disabled={!!busyAction}
-              onClick={() => void run('export', async () => {
-                await downloadUserDataFile();
-                return true;
-              }, '已导出数据文件', `${visitCount} 条足迹 · ${xiaoquCount} 个小区`)}
-            >
-              导出数据文件
-            </button>
-            <button
-              type="button"
-              className="btn"
-              disabled={!!busyAction}
-              onClick={() => {
-                importModeRef.current = 'replace';
-                fileRef.current?.click();
-              }}
-            >
-              导入并替换本机
-            </button>
-            <button
-              type="button"
-              className="btn"
-              disabled={!!busyAction}
-              onClick={() => {
-                importModeRef.current = 'merge';
-                fileRef.current?.click();
-              }}
-            >
-              导入并合并
-            </button>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="application/json,.json"
-              hidden
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) void onImportFile(f);
-                e.target.value = '';
-              }}
-            />
-          </div>
-          <p className="pd-hint">
-            兼容 v1 / v2 旧备份与裸足迹数组；文件内含 SHA-256 校验摘要。导入替换会覆盖当前数据（建议先导出当前数据）；导入合并按 key 合并。
-          </p>
           {localError && (
             <p className="st-error" role="alert">
               操作失败：{localError}
             </p>
           )}
-          {lastImport && (
-            <p className="pd-hint">
-              最近导入：{lastImport.visitsAdded} 条足迹 · {lastImport.xiaoquAdded} 个小区（原文件 v{lastImport.version}，校验：
-              {lastImport.integrity === 'verified'
-                ? '通过'
-                : lastImport.integrity === 'mismatch'
-                  ? '不一致（已按有效记录恢复）'
-                  : '无摘要（旧格式）'}
-              ）{lastImport.skippedVisits + lastImport.skippedXiaoqu > 0 ? `；跳过无效记录 ${lastImport.skippedVisits + lastImport.skippedXiaoqu} 条` : ''}
-            </p>
-          )}
+        </section>
+
+        {/* 导入导出入口已迁移 */}
+        <section className="pd-section" aria-label="导入导出入口">
+          <h3>导入 / 导出</h3>
+          <p className="pd-hint">
+            导出 JSON 备份与导入恢复（合并 / 替换）已统一移至页脚「设置 → 数据导入 / 导出」，本页不再重复提供入口。
+            本页负责本地数据文件夹的绑定、授权、立即写入、重新读取、解除绑定与异常重建。
+          </p>
         </section>
 
         {/* 数据范围 */}
@@ -433,7 +350,7 @@ export default function PersistenceDialog() {
               <b>清理站点数据的保留边界</b>：磁盘上的 <code>{DATA_FILE}</code> 与 <code>{DATA_BACKUP}</code> 不受浏览器清缓存 / 清站点数据影响；被清理的是 localStorage 热副本、IndexedDB 中的文件夹句柄、偏好设置与离线瓦片缓存。若只清缓存且句柄仍在，重新打开可自动恢复；若句柄被清或权限被收回，需重新绑定 / 授权同一文件夹（文件仍在）；若同时删除磁盘文件且没有导出备份，则数据不可恢复。
             </li>
             <li>
-              <b>换浏览器 / 换设备</b>：纯本地网页无法跨浏览器自动发现文件。请在新浏览器中打开应用 → 「数据」→「绑定数据文件夹」选择同一文件夹（或「导入并替换本机」选择导出的 JSON）。本项目不提供账号、云同步或任何上传；也不保证在移动端 / 不支持 File System Access API 的浏览器中自动写盘，这些环境仅 localStorage + 手动导出 / 导入。
+              <b>换浏览器 / 换设备</b>：纯本地网页无法跨浏览器自动发现文件。请在新浏览器中打开应用 → 「数据」→「绑定数据文件夹」选择同一文件夹（或在「设置 → 数据导入 / 导出」用「替换本机」选择导出的 JSON）。本项目不提供账号、云同步或任何上传；也不保证在移动端 / 不支持 File System Access API 的浏览器中自动写盘，这些环境仅 localStorage + 手动导出 / 导入。
             </li>
           </ul>
         </section>

@@ -1,8 +1,8 @@
 import { create } from 'zustand';
 import { useTrips } from './store';
 import { useStorageHealth } from './safeStorage';
-import { sanitizeVisit } from './records';
-import { sanitizeXiaoqu, syncXiaoquRegistry, type Xiaoqu } from './xiaoqu';
+import { sanitizeVisit, visitIssue } from './records';
+import { sanitizeXiaoqu, syncXiaoquRegistry, xiaoquIssue, type Xiaoqu } from './xiaoqu';
 import type { Visit } from './data';
 
 /**
@@ -96,17 +96,28 @@ export class UserDataParseError extends Error {
   }
 }
 
+export interface ImportIssue {
+  kind: 'visit' | 'xiaoqu';
+  index: number;
+  reason: string;
+}
+
 export interface ParsedUserData {
   visits: Record<string, Visit>;
   xiaoqu: Record<string, Xiaoqu>;
   visitCount: number;
   xiaoquCount: number;
+  inputVisits: number;
+  inputXiaoqu: number;
   updatedAt: number;
   version: number;
   legacy: boolean;
   warnings: string[];
   skippedVisits: number;
   skippedXiaoqu: number;
+  duplicateVisits: number;
+  duplicateXiaoqu: number;
+  issues: ImportIssue[];
   integrity: 'verified' | 'missing' | 'mismatch';
 }
 
@@ -122,6 +133,25 @@ export interface UserDataFileV3 {
 
 function errText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
+}
+
+const LEVEL_RANK: Record<Visit['level'], number> = {
+  country: 0,
+  region: 1,
+  province: 2,
+  city: 3,
+  county: 4,
+  town: 5,
+  village: 6,
+  xiaoqu: 7,
+};
+
+/** 导出排序：足迹按 国→境外一级→省→市→县→乡镇→村→小区，同层级按 key 字典序；小区按 key 字典序 */
+export function sortVisitsForExport(visits: Visit[]): Visit[] {
+  return [...visits].sort((a, b) => (LEVEL_RANK[a.level] ?? 99) - (LEVEL_RANK[b.level] ?? 99) || a.key.localeCompare(b.key));
+}
+export function sortXiaoquForExport(xiaoqu: Xiaoqu[]): Xiaoqu[] {
+  return [...xiaoqu].sort((a, b) => a.key.localeCompare(b.key));
 }
 
 function canonicalVisit(v: Visit) {
@@ -198,24 +228,32 @@ export async function buildUserDataFile(snapshot?: { visits: Record<string, Visi
     const q = sanitizeXiaoqu(raw);
     if (q) xiaoqu.push(q);
   }
-  visits.sort((a, b) => a.key.localeCompare(b.key));
-  xiaoqu.sort((a, b) => a.key.localeCompare(b.key));
+  const sortedVisits = sortVisitsForExport(visits);
+  const sortedXiaoqu = sortXiaoquForExport(xiaoqu);
   const updatedAt = typeof st.updatedAt === 'number' && Number.isFinite(st.updatedAt) && st.updatedAt > 0 ? st.updatedAt : now;
-  const integrity = await digestCanonical(visits, xiaoqu, updatedAt);
+  const integrity = await digestCanonical(sortedVisits, sortedXiaoqu, updatedAt);
   return {
     app: APP_ID,
     version: USER_DATA_VERSION,
     updatedAt,
     savedAt: new Date(now).toISOString(),
-    visits,
-    xiaoqu,
+    visits: sortedVisits,
+    xiaoqu: sortedXiaoqu,
     integrity,
   };
 }
 
-/** 解析并校验任意版本的用户数据对象（v0 裸数组 / v1 / v2 / v3 兼容） */
-export function parseUserDataObject(input: unknown, now = Date.now()): ParsedUserData {
-  const warnings: string[] = [];
+interface ParsedRoot {
+  root: Record<string, unknown>;
+  rawVisits: unknown[] | undefined;
+  rawXiaoqu: unknown[] | undefined;
+  legacy: boolean;
+  version: number;
+  rootWarnings: string[];
+}
+
+function parseRoot(input: unknown): ParsedRoot {
+  const rootWarnings: string[] = [];
   let root: Record<string, unknown>;
   let legacy = false;
   let version = 1;
@@ -235,73 +273,132 @@ export function parseUserDataObject(input: unknown, now = Date.now()): ParsedUse
   }
   const rawVisits = root.visits;
   const rawXiaoqu = root.xiaoqu;
-  if (rawVisits !== undefined && !Array.isArray(rawVisits)) throw new UserDataParseError('invalid-format', 'visits 字段不是数组');
-  if (rawXiaoqu !== undefined && !Array.isArray(rawXiaoqu)) throw new UserDataParseError('invalid-format', 'xiaoqu 字段不是数组');
+  if (rawVisits !== undefined && !Array.isArray(rawVisits)) {
+    throw new UserDataParseError('invalid-format', 'visits 字段不是数组');
+  }
+  if (rawXiaoqu !== undefined && !Array.isArray(rawXiaoqu)) {
+    throw new UserDataParseError('invalid-format', 'xiaoqu 字段不是数组');
+  }
   if (!Array.isArray(rawVisits) && !Array.isArray(rawXiaoqu)) {
-    throw new UserDataParseError('invalid-format', '文件中没有 visits / xiaoqu 数据');
+    throw new UserDataParseError('invalid-format', '文件中没有 visits 或 xiaoqu 数据');
   }
   if (typeof root.version === 'number' && Number.isFinite(root.version)) version = root.version;
   if (version > USER_DATA_VERSION) {
-    warnings.push(`文件版本 v${version} 高于当前支持的 v${USER_DATA_VERSION}，已按已知字段读取，未知字段被忽略`);
+    rootWarnings.push(`文件版本 v${version} 高于当前支持的 v${USER_DATA_VERSION}，已按已知字段读取，未知字段被忽略`);
   }
+  return { root, rawVisits: rawVisits as unknown[] | undefined, rawXiaoqu: rawXiaoqu as unknown[] | undefined, legacy, version, rootWarnings };
+}
 
-  const visits: Record<string, Visit> = {};
-  let skippedVisits = 0;
-  for (const raw of (rawVisits as unknown[] | undefined) ?? []) {
-    const v = sanitizeVisit(raw, now);
-    if (!v) {
-      skippedVisits++;
-      continue;
-    }
-    visits[v.key] = v;
-  }
-  const xiaoqu: Record<string, Xiaoqu> = {};
-  let skippedXiaoqu = 0;
-  for (const raw of (rawXiaoqu as unknown[] | undefined) ?? []) {
-    const q = sanitizeXiaoqu(raw);
-    if (!q) {
-      skippedXiaoqu++;
-      continue;
-    }
-    xiaoqu[q.key] = q;
-  }
-  const rawVisitLen = Array.isArray(rawVisits) ? rawVisits.length : 0;
-  const rawXiaoquLen = Array.isArray(rawXiaoqu) ? rawXiaoqu.length : 0;
-  if (rawVisitLen + rawXiaoquLen > 0 && Object.keys(visits).length + Object.keys(xiaoqu).length === 0) {
-    throw new UserDataParseError('corrupt', '文件中的记录全部未通过字段校验，可能已损坏');
-  }
-  if (skippedVisits > 0) warnings.push(`跳过 ${skippedVisits} 条无效足迹记录`);
-  if (skippedXiaoqu > 0) warnings.push(`跳过 ${skippedXiaoqu} 条无效小区记录`);
+interface Diag {
+  skippedVisits: number;
+  skippedXiaoqu: number;
+  duplicateVisits: number;
+  duplicateXiaoqu: number;
+  issues: ImportIssue[];
+}
+const MAX_ISSUE_SAMPLES = 10;
 
-  const visitCount = Object.keys(visits).length;
-  const xiaoquCount = Object.keys(xiaoqu).length;
+interface Collected {
+  visits: Record<string, Visit>;
+  xiaoqu: Record<string, Xiaoqu>;
+}
+
+function processBatch(target: Collected, rawVisits: unknown[] | undefined, rawXiaoqu: unknown[] | undefined, now: number, diag: Diag, vOffset = 0, xOffset = 0): void {
+  if (rawVisits) {
+    for (let i = 0; i < rawVisits.length; i++) {
+      const raw = rawVisits[i];
+      const v = sanitizeVisit(raw, now);
+      if (!v) {
+        diag.skippedVisits++;
+        if (diag.issues.length < MAX_ISSUE_SAMPLES) {
+          diag.issues.push({ kind: 'visit', index: vOffset + i, reason: visitIssue(raw) ?? '字段校验失败' });
+        }
+        continue;
+      }
+      if (target.visits[v.key]) diag.duplicateVisits++;
+      target.visits[v.key] = v;
+    }
+  }
+  if (rawXiaoqu) {
+    for (let i = 0; i < rawXiaoqu.length; i++) {
+      const raw = rawXiaoqu[i];
+      const q = sanitizeXiaoqu(raw);
+      if (!q) {
+        diag.skippedXiaoqu++;
+        if (diag.issues.length < MAX_ISSUE_SAMPLES) {
+          diag.issues.push({ kind: 'xiaoqu', index: xOffset + i, reason: xiaoquIssue(raw) ?? '字段校验失败' });
+        }
+        continue;
+      }
+      if (target.xiaoqu[q.key]) diag.duplicateXiaoqu++;
+      target.xiaoqu[q.key] = q;
+    }
+  }
+}
+
+function finalizeParsed(pr: ParsedRoot, target: Collected, diag: Diag): ParsedUserData {
+  const rawVisitLen = pr.rawVisits?.length ?? 0;
+  const rawXiaoquLen = pr.rawXiaoqu?.length ?? 0;
+  const visitCount = Object.keys(target.visits).length;
+  const xiaoquCount = Object.keys(target.xiaoqu).length;
+  if (rawVisitLen + rawXiaoquLen > 0 && visitCount + xiaoquCount === 0) {
+    const firstIssue = diag.issues[0];
+    throw new UserDataParseError(
+      'corrupt',
+      `文件中的 ${rawVisitLen + rawXiaoquLen} 条记录全部未通过字段校验，可能已损坏${firstIssue ? `（例：第 ${firstIssue.index + 1} 条${firstIssue.kind === 'visit' ? '足迹' : '小区'}，${firstIssue.reason}）` : ''}`,
+    );
+  }
+  const warnings: string[] = [...pr.rootWarnings];
+  if (diag.skippedVisits > 0) warnings.push(`跳过 ${diag.skippedVisits} 条无效足迹记录`);
+  if (diag.skippedXiaoqu > 0) warnings.push(`跳过 ${diag.skippedXiaoqu} 条无效小区记录`);
+  if (diag.duplicateVisits > 0) warnings.push(`文件内有 ${diag.duplicateVisits} 条重复足迹 key，仅保留最后一条`);
+  if (diag.duplicateXiaoqu > 0) warnings.push(`文件内有 ${diag.duplicateXiaoqu} 条重复小区 key，仅保留最后一条`);
+
   let updatedAt = 0;
-  if (typeof root.updatedAt === 'number' && Number.isFinite(root.updatedAt) && root.updatedAt > 0) updatedAt = root.updatedAt;
-  else if (typeof root.exportedAt === 'string') {
-    const t = Date.parse(root.exportedAt);
+  if (typeof pr.root.updatedAt === 'number' && Number.isFinite(pr.root.updatedAt) && pr.root.updatedAt > 0) updatedAt = pr.root.updatedAt;
+  else if (typeof pr.root.exportedAt === 'string') {
+    const t = Date.parse(pr.root.exportedAt);
     if (Number.isFinite(t) && t > 0) updatedAt = t;
   }
   if (!updatedAt) {
     let max = 0;
-    for (const v of Object.values(visits)) max = Math.max(max, v.createdAt || 0);
-    for (const q of Object.values(xiaoqu)) max = Math.max(max, q.createdAt || 0, q.updatedAt || 0);
+    for (const v of Object.values(target.visits)) max = Math.max(max, v.createdAt || 0);
+    for (const q of Object.values(target.xiaoqu)) max = Math.max(max, q.createdAt || 0, q.updatedAt || 0);
     updatedAt = max;
   }
-  if (version < USER_DATA_VERSION && !legacy) warnings.push(`已按 v${USER_DATA_VERSION} 格式读取旧版数据（原版本 v${version}）`);
+  if (pr.version < USER_DATA_VERSION && !pr.legacy) warnings.push(`已按 v${USER_DATA_VERSION} 格式读取旧版数据（原版本 v${pr.version}）`);
 
   return {
-    visits,
-    xiaoqu,
+    visits: target.visits,
+    xiaoqu: target.xiaoqu,
     visitCount,
     xiaoquCount,
+    inputVisits: rawVisitLen,
+    inputXiaoqu: rawXiaoquLen,
     updatedAt,
-    version,
-    legacy,
+    version: pr.version,
+    legacy: pr.legacy,
     warnings,
-    skippedVisits,
-    skippedXiaoqu,
+    skippedVisits: diag.skippedVisits,
+    skippedXiaoqu: diag.skippedXiaoqu,
+    duplicateVisits: diag.duplicateVisits,
+    duplicateXiaoqu: diag.duplicateXiaoqu,
+    issues: diag.issues,
     integrity: 'missing',
   };
+}
+
+function emptyDiag(): Diag {
+  return { skippedVisits: 0, skippedXiaoqu: 0, duplicateVisits: 0, duplicateXiaoqu: 0, issues: [] };
+}
+
+/** 解析并校验任意版本的用户数据对象（v0 裸数组 / v1 / v2 / v3 兼容） */
+export function parseUserDataObject(input: unknown, now = Date.now()): ParsedUserData {
+  const pr = parseRoot(input);
+  const target: Collected = { visits: {}, xiaoqu: {} };
+  const diag = emptyDiag();
+  processBatch(target, pr.rawVisits, pr.rawXiaoqu, now, diag);
+  return finalizeParsed(pr, target, diag);
 }
 
 async function verifyIntegrity(root: Record<string, unknown>, parsed: ParsedUserData): Promise<'verified' | 'missing' | 'mismatch'> {
@@ -319,8 +416,15 @@ async function verifyIntegrity(root: Record<string, unknown>, parsed: ParsedUser
   return digest === rec.digest ? 'verified' : 'mismatch';
 }
 
+export interface ParseUserDataOptions {
+  /** 校验进度 0..1；仅在大文件分片校验时多次回调 */
+  onProgress?: (fraction: number) => void;
+  signal?: { aborted: boolean };
+}
+
 /** 解析 JSON 文本并校验；损坏 / 非法格式抛 UserDataParseError */
-export async function parseUserDataText(text: string): Promise<ParsedUserData> {
+export async function parseUserDataText(text: string, opts: ParseUserDataOptions = {}): Promise<ParsedUserData> {
+  if (!text.trim()) throw new UserDataParseError('invalid-json', '文件内容为空');
   let obj: unknown;
   try {
     obj = JSON.parse(text);
@@ -328,7 +432,37 @@ export async function parseUserDataText(text: string): Promise<ParsedUserData> {
     throw new UserDataParseError('invalid-json', `文件不是有效 JSON：${errText(e)}`);
   }
   if (!obj || typeof obj !== 'object') throw new UserDataParseError('invalid-format', '数据不是有效的 JSON 对象');
-  const parsed = parseUserDataObject(obj);
+  const pr = parseRoot(obj);
+  const target: Collected = { visits: {}, xiaoqu: {} };
+  const diag = emptyDiag();
+  const total = (pr.rawVisits?.length ?? 0) + (pr.rawXiaoqu?.length ?? 0);
+  const CHUNK = 1500;
+  const now = Date.now();
+
+  // 分片校验：大数据量时让出主线程并回报进度（同一批校验规则与同步路径一致）
+  if (total > CHUNK) {
+    let done = 0;
+    const vLen = pr.rawVisits?.length ?? 0;
+    for (let start = 0; start < vLen; start += CHUNK) {
+      if (opts.signal?.aborted) throw new UserDataParseError('corrupt', '已取消导入');
+      processBatch(target, pr.rawVisits!.slice(start, start + CHUNK), undefined, now, diag, start, 0);
+      done += Math.min(CHUNK, vLen - start);
+      opts.onProgress?.(done / total);
+      await new Promise<void>((r) => setTimeout(r, 0));
+    }
+    const xLen = pr.rawXiaoqu?.length ?? 0;
+    for (let start = 0; start < xLen; start += CHUNK) {
+      if (opts.signal?.aborted) throw new UserDataParseError('corrupt', '已取消导入');
+      processBatch(target, undefined, pr.rawXiaoqu!.slice(start, start + CHUNK), now, diag, 0, start);
+      done += Math.min(CHUNK, xLen - start);
+      opts.onProgress?.(done / total);
+      await new Promise<void>((r) => setTimeout(r, 0));
+    }
+  } else {
+    processBatch(target, pr.rawVisits, pr.rawXiaoqu, now, diag);
+    opts.onProgress?.(1);
+  }
+  const parsed = finalizeParsed(pr, target, diag);
   if (!Array.isArray(obj)) {
     const integ = await verifyIntegrity(obj as Record<string, unknown>, parsed);
     parsed.integrity = integ;
@@ -907,59 +1041,183 @@ export async function rebuildDataFile(): Promise<boolean> {
 
 /* ------------------------------ 导入 / 导出 ------------------------------ */
 
-export interface ImportResult {
+export interface ImportPreview {
+  mode: 'merge' | 'replace';
   visitsAdded: number;
+  visitsUpdated: number;
+  visitsUnchanged: number;
+  visitsRemoved: number;
   xiaoquAdded: number;
+  xiaoquUpdated: number;
+  xiaoquUnchanged: number;
+  xiaoquRemoved: number;
+}
+
+export interface ImportResult extends ImportPreview {
   skippedVisits: number;
   skippedXiaoqu: number;
+  duplicateVisits: number;
+  duplicateXiaoqu: number;
+  issues: ImportIssue[];
   warnings: string[];
   version: number;
+  legacy: boolean;
   integrity: ParsedUserData['integrity'];
 }
 
-export async function importUserDataText(text: string, mode: 'merge' | 'replace'): Promise<ImportResult> {
-  const parsed = await parseUserDataText(text);
+function sameVisit(a: Visit, b: Visit): boolean {
+  return (
+    a.key === b.key &&
+    (a.name ?? '') === (b.name ?? '') &&
+    (a.path ?? '') === (b.path ?? '') &&
+    a.level === b.level &&
+    (a.date ?? '') === (b.date ?? '') &&
+    (a.note ?? '') === (b.note ?? '') &&
+    (a.createdAt ?? 0) === (b.createdAt ?? 0)
+  );
+}
+
+function sameXiaoqu(a: Xiaoqu, b: Xiaoqu): boolean {
+  return (
+    a.key === b.key &&
+    (a.villageCode ?? '') === (b.villageCode ?? '') &&
+    (a.villageName ?? '') === (b.villageName ?? '') &&
+    (a.villagePath ?? '') === (b.villagePath ?? '') &&
+    (a.name ?? '') === (b.name ?? '') &&
+    (a.category ?? '') === (b.category ?? '') &&
+    (a.builtYear ?? '') === (b.builtYear ?? '') &&
+    (a.households ?? -1) === (b.households ?? -1) &&
+    (a.address ?? '') === (b.address ?? '') &&
+    (a.developer ?? '') === (b.developer ?? '') &&
+    (a.createdAt ?? 0) === (b.createdAt ?? 0) &&
+    (a.updatedAt ?? 0) === (b.updatedAt ?? 0)
+  );
+}
+
+/** 预览导入将产生的变化（不改动数据）：新增 / 更新（同名 key 内容不同）/ 未变化 / 删除（替换模式下本机有而文件无） */
+export function previewUserDataImport(parsed: ParsedUserData, mode: 'merge' | 'replace'): ImportPreview {
+  const st = useTrips.getState();
+  const out: ImportPreview = {
+    mode,
+    visitsAdded: 0,
+    visitsUpdated: 0,
+    visitsUnchanged: 0,
+    visitsRemoved: 0,
+    xiaoquAdded: 0,
+    xiaoquUpdated: 0,
+    xiaoquUnchanged: 0,
+    xiaoquRemoved: 0,
+  };
+  const incomingVisits = Object.values(parsed.visits);
+  const incomingXiaoqu = Object.values(parsed.xiaoqu);
+  const incomingVKeys = new Set<string>();
+  for (const v of incomingVisits) {
+    incomingVKeys.add(v.key);
+    const cur = st.visits[v.key];
+    if (!cur) out.visitsAdded++;
+    else if (sameVisit(cur, v)) out.visitsUnchanged++;
+    else out.visitsUpdated++;
+  }
+  const incomingXKeys = new Set<string>();
+  for (const q of incomingXiaoqu) {
+    incomingXKeys.add(q.key);
+    const cur = st.xiaoqu[q.key];
+    if (!cur) out.xiaoquAdded++;
+    else if (sameXiaoqu(cur, q)) out.xiaoquUnchanged++;
+    else out.xiaoquUpdated++;
+  }
+  if (mode === 'replace') {
+    for (const k of Object.keys(st.visits)) if (!incomingVKeys.has(k)) out.visitsRemoved++;
+    for (const k of Object.keys(st.xiaoqu)) if (!incomingXKeys.has(k)) out.xiaoquRemoved++;
+  }
+  return out;
+}
+
+/** 将已解析校验的数据写入本机（merge 按 key 合并、同 key 以文件记录为准；replace 整体替换） */
+export async function applyUserDataImport(parsed: ParsedUserData, mode: 'merge' | 'replace'): Promise<ImportResult> {
+  const preview = previewUserDataImport(parsed, mode);
   if (mode === 'replace') {
     applyParsed(parsed, { bumpTimestamp: true });
     usePersistence.setState({ lastLoadedSource: 'import', dirty: true });
     if (dirHandle && usePersistence.getState().fileState === 'ready') await saveToBoundFolderNow();
-    return {
-      visitsAdded: parsed.visitCount,
-      xiaoquAdded: parsed.xiaoquCount,
-      skippedVisits: parsed.skippedVisits,
-      skippedXiaoqu: parsed.skippedXiaoqu,
-      warnings: parsed.warnings,
-      version: parsed.version,
-      integrity: parsed.integrity,
-    };
+  } else {
+    // 先写入小区实体再写入足迹；不存在的 key 新增、已存在的 key 以文件记录覆盖
+    useTrips.getState().importXiaoqu(Object.values(parsed.xiaoqu));
+    useTrips.getState().importMany(Object.values(parsed.visits));
   }
-  const nx = useTrips.getState().importXiaoqu(Object.values(parsed.xiaoqu));
-  const nv = useTrips.getState().importMany(Object.values(parsed.visits));
   return {
-    visitsAdded: nv,
-    xiaoquAdded: nx,
+    ...preview,
     skippedVisits: parsed.skippedVisits,
     skippedXiaoqu: parsed.skippedXiaoqu,
+    duplicateVisits: parsed.duplicateVisits,
+    duplicateXiaoqu: parsed.duplicateXiaoqu,
+    issues: parsed.issues,
     warnings: parsed.warnings,
     version: parsed.version,
+    legacy: parsed.legacy,
     integrity: parsed.integrity,
   };
 }
 
+/** 一步完成解析 + 写入（供脚本或其他调用方使用；界面走 先预览 后确认 的流程） */
+export async function importUserDataText(text: string, mode: 'merge' | 'replace'): Promise<ImportResult> {
+  const parsed = await parseUserDataText(text);
+  return applyUserDataImport(parsed, mode);
+}
+
+/** 导出文件命名：xingji-footprints-YYYYMMDD-HHmmss.json（本地时间）；同一秒内重复导出追加 -2、-3… */
+let lastExportStem = '';
+let lastExportSeq = 0;
+export function exportStem(d = new Date()): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  const ss = String(d.getSeconds()).padStart(2, '0');
+  return `xingji-footprints-${y}${m}${day}-${hh}${mm}${ss}`;
+}
+
+export interface ExportResult {
+  filename: string;
+  visitCount: number;
+  xiaoquCount: number;
+  bytes: number;
+  updatedAt: number;
+}
+
 /** 生成并触发下载 v3 JSON 数据文件（含 SHA-256 校验摘要） */
-export async function downloadUserDataFile(filename?: string): Promise<void> {
+export async function downloadUserDataFile(filename?: string): Promise<ExportResult> {
   const file = await buildUserDataFile();
-  const blob = new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' });
+  const text = JSON.stringify(file, null, 2);
+  const blob = new Blob([text], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
-  const d = new Date();
-  const stamp = filename ?? `xingji-footprints-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.json`;
+  let name: string;
+  if (filename) {
+    name = filename;
+  } else {
+    const stem = exportStem();
+    if (stem === lastExportStem) lastExportSeq += 1;
+    else {
+      lastExportStem = stem;
+      lastExportSeq = 1;
+    }
+    name = lastExportSeq > 1 ? `${stem}-${lastExportSeq}.json` : `${stem}.json`;
+  }
   const a = document.createElement('a');
   a.href = url;
-  a.download = stamp;
+  a.download = name;
   document.body.appendChild(a);
   a.click();
   a.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+  return {
+    filename: name,
+    visitCount: file.visits.length,
+    xiaoquCount: file.xiaoqu.length,
+    bytes: blob.size,
+    updatedAt: file.updatedAt,
+  };
 }
 
 /** 供界面展示当前存储健康摘要（数据文件状态 + 浏览器存储降级） */
