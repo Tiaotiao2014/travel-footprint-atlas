@@ -3,7 +3,7 @@ import { loadChunk, type Chunk, type SearchEntry } from '../lib/data';
 import { useAsync } from '../lib/hooks';
 import { chunkKeyFor, ctxPathFor, levelOf, CHINA, type Level } from '../lib/keys';
 import { getNode } from '../lib/registry';
-import { useBootStore, useUI } from '../lib/store';
+import { useBootStore, useTrips, useUI } from '../lib/store';
 
 interface Result {
   k: string;
@@ -13,7 +13,7 @@ interface Result {
   w?: number;
 }
 
-const LEVEL_RANK: Record<Level, number> = { country: 0, province: 1, city: 2, county: 3, town: 4, village: 5 };
+const LEVEL_RANK: Record<Level, number> = { country: 0, province: 1, city: 2, county: 3, town: 4, village: 5, xiaoqu: 6 };
 
 function chunkLocalEntries(chunk: Chunk | null | undefined): Result[] {
   if (!chunk) return [];
@@ -89,6 +89,7 @@ function search(queryRaw: string, index: SearchEntry[], local: Result[]): Result
 }
 
 function pathLabel(r: Result): string {
+  if (r.level === 'xiaoqu') return r.p; // 已存完整归属路径
   if (r.k.startsWith('c:')) {
     const n = getNode(r.k);
     return n ? `${n.path} · 国家` : '国家';
@@ -114,7 +115,14 @@ export default function SearchBox() {
     return chunkKeyFor(levelOf(lastKey), lastKey.slice(2), meta.special);
   }, [lastKey, meta]);
   const chunkState = useAsync(chunkKey, loadChunk);
-  const local = useMemo(() => chunkLocalEntries(chunkState.data), [chunkState.data]);
+  const xiaoqu = useTrips((s) => s.xiaoqu);
+  const local = useMemo(() => {
+    const base = chunkLocalEntries(chunkState.data);
+    for (const q of Object.values(xiaoqu)) {
+      base.push({ k: q.key, n: q.name, p: q.villagePath, level: 'xiaoqu' });
+    }
+    return base;
+  }, [chunkState.data, xiaoqu]);
 
   const results = useMemo(() => search(q, index, local), [q, index, local]);
 
@@ -219,7 +227,9 @@ export default function SearchBox() {
                 onClick={() => choose(r)}
               >
                 <span className="sr-name">{r.n}</span>
-                <span className="sr-tag">{r.level === 'town' ? '乡镇' : r.level === 'village' ? '村社' : r.k === CHINA ? '中国' : ''}</span>
+                <span className="sr-tag">
+                  {r.level === 'town' ? '乡镇' : r.level === 'village' ? '村社' : r.level === 'xiaoqu' ? '小区' : r.k === CHINA ? '中国' : ''}
+                </span>
                 <span className="sr-path">{pathLabel(r)}</span>
               </button>
             ))

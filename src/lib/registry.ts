@@ -36,6 +36,14 @@ export function registerNodes(entries: Array<[string, string, string]>) {
   if (changed) emit();
 }
 
+export function removeNodes(keys: string[]) {
+  let changed = false;
+  for (const k of keys) {
+    if (nodes.delete(k)) changed = true;
+  }
+  if (changed) emit();
+}
+
 export function getNode(key: string): RegEntry | undefined {
   return nodes.get(key);
 }

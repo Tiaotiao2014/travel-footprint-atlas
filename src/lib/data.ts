@@ -156,7 +156,7 @@ export function registerChunk(chunk: Chunk) {
     const cityKey = 'm:' + k;
     const existing = getNode(cityKey);
     if (existing) {
-      basePath = existing.path;
+      basePath = existing.full; // 完整路径（含地市自身），如 中国 / 浙江省 / 杭州市
     } else {
       const cname = chunk.n ?? k;
       basePath = `中国 / ${provName} / ${cname}`;

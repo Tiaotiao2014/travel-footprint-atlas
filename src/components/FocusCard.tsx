@@ -2,6 +2,7 @@ import { useLit } from '../lib/hooks';
 import { CHINA, codeOf, ctxPathFor, LEVEL_HINT, LEVEL_LABEL, levelOf } from '../lib/keys';
 import { getNode, useRegistryVersion } from '../lib/registry';
 import { stampAt, useBootStore, useTrips, useUI } from '../lib/store';
+import type { Xiaoqu } from '../lib/xiaoqu';
 
 export default function FocusCard() {
   const key = useUI((s) => s.selectedKey);
@@ -11,6 +12,8 @@ export default function FocusCard() {
   const meta = useBootStore((s) => s.meta);
   const update = useTrips((s) => s.update);
   const visits = useTrips((s) => s.visits);
+  const xiaoqu = useTrips((s) => s.xiaoqu);
+  const openXiaoquDialog = useUI((s) => s.openXiaoquDialog);
   const lit = useLit();
   useRegistryVersion();
 
@@ -24,6 +27,16 @@ export default function FocusCard() {
   // 已经处在目标上下文里时不再显示"深入下级"
   const canDrill = hasChildren && ctxPathFor(key, meta.special).join('/') !== ctxKeys.join('/');
   const title = node?.name ?? codeOf(key);
+  const xq: Xiaoqu | undefined = lvl === 'xiaoqu' ? xiaoqu[key] : undefined;
+  const xqRows: Array<[string, string]> = xq
+    ? ([ 
+        ['类别', xq.category],
+        ['建成年份', xq.builtYear ? `${xq.builtYear} 年` : undefined],
+        ['户数', xq.households != null ? `${xq.households.toLocaleString('zh-CN')} 户` : undefined],
+        ['详细地址', xq.address],
+        ['开发商 / 物业', xq.developer],
+      ].filter(([, v]) => !!v) as Array<[string, string]>)
+    : [];
 
   return (
     <section className="focus-card" key={key} aria-label="选中的地点">
@@ -38,10 +51,26 @@ export default function FocusCard() {
       <h2 className="focus-title">{title}</h2>
       {node?.path && <p className="focus-path">位于 {node.path}</p>}
 
+      {xq && xqRows.length > 0 && (
+        <dl className="xq-fields">
+          {xqRows.map(([label, value]) => (
+            <div className="xq-field-row" key={label}>
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+
       <div className="focus-actions">
         <button type="button" className={'btn ' + (exact ? 'is-stamped' : 'primary')} onClick={() => stampAt(key)}>
           {exact ? '已盖章 · 点击撤销' : '盖章 · 标记到访'}
         </button>
+        {xq && (
+          <button type="button" className="btn" onClick={() => openXiaoquDialog(xq.villageCode, key)}>
+            编辑资料
+          </button>
+        )}
         {canDrill && (
           <button type="button" className="btn" onClick={() => navigate(ctxPathFor(key, meta.special), key)}>
             {key === CHINA ? '进入中国 · 省市县' : '深入下级 ›'}

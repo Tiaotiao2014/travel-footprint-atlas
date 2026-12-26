@@ -3,6 +3,7 @@ import FocusCard from './components/FocusCard';
 import MapView from './components/MapView';
 import SealToast from './components/SealToast';
 import Sidebar from './components/Sidebar';
+import XiaoquDialog from './components/XiaoquDialog';
 import { boot, useBootStore, useUI } from './lib/store';
 
 export default function App() {
@@ -16,6 +17,7 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      if (useUI.getState().xqDialog) return; // 弹窗自行处理 Esc
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
       useUI.getState().select(null);
@@ -66,6 +68,7 @@ export default function App() {
         <MapView />
         <FocusCard />
         <SealToast />
+        <XiaoquDialog />
       </main>
     </div>
   );

@@ -1533,3 +1533,683 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     animation-duration: 0.01ms;
   }
 }
+
+/* ==========================================================================
+   小区（本地自录 · 挂在村 / 社区之下）
+   ========================================================================== */
+
+.grain-tag.is-xiaoqu {
+  color: #8a672c;
+  border-color: rgba(168, 133, 74, 0.55);
+}
+
+.xq-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 6px 26px 10px;
+  padding: 8px 10px 8px 12px;
+  background: rgba(168, 133, 74, 0.09);
+  border: 1px dashed rgba(168, 133, 74, 0.45);
+  border-radius: 2px;
+}
+
+.xq-tools-text {
+  font-size: 11px;
+  line-height: 1.5;
+  letter-spacing: 0.04em;
+  color: var(--ink-2);
+}
+
+.xq-add {
+  flex: none;
+  padding: 6px 11px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+
+.xq-empty {
+  padding: 26px 28px 24px;
+  text-align: center;
+}
+
+.xq-empty-seal {
+  width: 70px;
+  height: 70px;
+  margin: 0 auto 14px;
+  display: grid;
+  place-items: center;
+  font-family: var(--serif);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: rgba(168, 133, 74, 0.85);
+  border: 2px dashed rgba(168, 133, 74, 0.5);
+  border-radius: 8px;
+  transform: rotate(-3deg);
+}
+
+.xq-empty h3 {
+  margin: 0 0 8px;
+  font-family: var(--serif);
+  font-size: 17px;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+}
+
+.xq-empty p {
+  margin: 0 0 16px;
+  font-size: 12.5px;
+  line-height: 1.85;
+  color: var(--ink-2);
+}
+
+.xq-empty p strong {
+  color: var(--gold);
+}
+
+/* 选中卡片里的小区基础字段 */
+
+.xq-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 18px;
+  margin: 11px 0 0;
+  padding: 10px 12px;
+  background: rgba(168, 133, 74, 0.08);
+  border-left: 2px solid var(--gold);
+}
+
+.xq-field-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.xq-field-row dt {
+  flex: none;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--ink-3);
+}
+
+.xq-field-row dd {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.xq-field-row:has(dd) {
+  min-width: 0;
+}
+
+/* 新增 / 编辑小区弹窗 */
+
+.xq-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(26, 20, 11, 0.46);
+  backdrop-filter: blur(3px);
+  animation: xqFade 0.18s ease;
+}
+
+@keyframes xqFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.xq-dialog {
+  position: relative;
+  width: min(580px, 100%);
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  padding: 22px 26px 20px;
+  background:
+    radial-gradient(120% 70% at 0% 0%, rgba(255, 252, 244, 0.9), transparent 60%),
+    var(--paper-hi);
+  border: 1px solid var(--line-strong);
+  border-radius: 3px;
+  box-shadow:
+    0 30px 70px rgba(24, 14, 4, 0.38),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  animation: xqRise 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.xq-dialog::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 3px;
+  background: var(--seal);
+}
+
+.xq-dialog::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: var(--grain);
+  mix-blend-mode: multiply;
+  opacity: 0.12;
+  pointer-events: none;
+}
+
+.xq-dialog > * {
+  position: relative;
+  z-index: 1;
+}
+
+@keyframes xqRise {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.xq-title {
+  margin: 6px 0 4px;
+  font-family: var(--serif);
+  font-weight: 800;
+  font-size: 25px;
+  letter-spacing: 0.06em;
+  color: var(--ink);
+}
+
+.xq-belong {
+  margin: 0 0 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-family: var(--serif);
+  font-size: 12px;
+  letter-spacing: 0.03em;
+  color: var(--ink-2);
+}
+
+.xq-belong-tag {
+  padding: 1px 5px;
+  font-family: var(--sans);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--gold);
+  border: 1px solid rgba(168, 133, 74, 0.5);
+  border-radius: 2px;
+}
+
+.xq-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 16px;
+}
+
+.xq-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.xq-field-wide {
+  grid-column: 1 / -1;
+}
+
+.xq-label {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--ink-2);
+}
+
+.xq-label i {
+  font-style: normal;
+  color: var(--seal);
+}
+
+.xq-field input,
+.xq-field select {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+  background: rgba(255, 252, 246, 0.78);
+  font-family: var(--sans);
+  font-size: 13.5px;
+  color: var(--ink);
+  outline: none;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.xq-field input::placeholder {
+  color: var(--ink-3);
+  opacity: 0.8;
+}
+
+.xq-field input:focus,
+.xq-field select:focus {
+  border-color: var(--seal);
+  box-shadow: 0 0 0 3px rgba(192, 57, 42, 0.12);
+}
+
+.xq-error {
+  margin: 12px 0 0;
+  padding: 7px 10px;
+  font-size: 12px;
+  color: var(--seal-deep);
+  background: rgba(192, 57, 42, 0.08);
+  border-left: 2px solid var(--seal);
+}
+
+.xq-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--line-strong);
+}
+
+.xq-del {
+  margin-left: auto;
+  color: var(--ink-3);
+  border-color: rgba(192, 57, 42, 0.35);
+}
+
+/* 足迹列表中的小区资料入口 */
+
+.visit-edit {
+  margin-left: auto;
+  padding: 2px 7px;
+  border: 1px solid rgba(168, 133, 74, 0.5);
+  border-radius: 2px;
+  background: transparent;
+  font-family: var(--serif);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: #8a672c;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.visit-edit:hover {
+  background: rgba(168, 133, 74, 0.12);
+  border-color: var(--gold);
+}
+
+.visit-edit + .visit-del {
+  margin-left: 0;
+}
+
+@media (max-width: 1180px) {
+  .xq-tools {
+    margin-left: 20px;
+    margin-right: 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xq-overlay,
+  .xq-dialog {
+    animation-duration: 0.01ms;
+  }
+}
+
+/* ==========================================================================
+   小区（本地自录 · 挂在村 / 社区之下）
+   ========================================================================== */
+
+.grain-tag.is-xiaoqu {
+  color: #8a672c;
+  border-color: rgba(168, 133, 74, 0.55);
+}
+
+.xq-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 6px 26px 10px;
+  padding: 8px 10px 8px 12px;
+  background: rgba(168, 133, 74, 0.09);
+  border: 1px dashed rgba(168, 133, 74, 0.45);
+  border-radius: 2px;
+}
+
+.xq-tools-text {
+  font-size: 11px;
+  line-height: 1.5;
+  letter-spacing: 0.04em;
+  color: var(--ink-2);
+}
+
+.xq-add {
+  flex: none;
+  padding: 6px 11px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+
+.xq-empty {
+  padding: 26px 28px 24px;
+  text-align: center;
+}
+
+.xq-empty-seal {
+  width: 70px;
+  height: 70px;
+  margin: 0 auto 14px;
+  display: grid;
+  place-items: center;
+  font-family: var(--serif);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: rgba(168, 133, 74, 0.85);
+  border: 2px dashed rgba(168, 133, 74, 0.5);
+  border-radius: 8px;
+  transform: rotate(-3deg);
+}
+
+.xq-empty h3 {
+  margin: 0 0 8px;
+  font-family: var(--serif);
+  font-size: 17px;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+}
+
+.xq-empty p {
+  margin: 0 0 16px;
+  font-size: 12.5px;
+  line-height: 1.85;
+  color: var(--ink-2);
+}
+
+.xq-empty p strong {
+  color: var(--gold);
+}
+
+/* 选中卡片里的小区基础字段 */
+
+.xq-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 18px;
+  margin: 11px 0 0;
+  padding: 10px 12px;
+  background: rgba(168, 133, 74, 0.08);
+  border-left: 2px solid var(--gold);
+}
+
+.xq-field-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.xq-field-row dt {
+  flex: none;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--ink-3);
+}
+
+.xq-field-row dd {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.xq-field-row:has(dd) {
+  min-width: 0;
+}
+
+/* 新增 / 编辑小区弹窗 */
+
+.xq-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(26, 20, 11, 0.46);
+  backdrop-filter: blur(3px);
+  animation: xqFade 0.18s ease;
+}
+
+@keyframes xqFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.xq-dialog {
+  position: relative;
+  width: min(580px, 100%);
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  padding: 22px 26px 20px;
+  background:
+    radial-gradient(120% 70% at 0% 0%, rgba(255, 252, 244, 0.9), transparent 60%),
+    var(--paper-hi);
+  border: 1px solid var(--line-strong);
+  border-radius: 3px;
+  box-shadow:
+    0 30px 70px rgba(24, 14, 4, 0.38),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  animation: xqRise 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.xq-dialog::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 3px;
+  background: var(--seal);
+}
+
+.xq-dialog::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: var(--grain);
+  mix-blend-mode: multiply;
+  opacity: 0.12;
+  pointer-events: none;
+}
+
+.xq-dialog > * {
+  position: relative;
+  z-index: 1;
+}
+
+@keyframes xqRise {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.xq-title {
+  margin: 6px 0 4px;
+  font-family: var(--serif);
+  font-weight: 800;
+  font-size: 25px;
+  letter-spacing: 0.06em;
+  color: var(--ink);
+}
+
+.xq-belong {
+  margin: 0 0 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-family: var(--serif);
+  font-size: 12px;
+  letter-spacing: 0.03em;
+  color: var(--ink-2);
+}
+
+.xq-belong-tag {
+  padding: 1px 5px;
+  font-family: var(--sans);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--gold);
+  border: 1px solid rgba(168, 133, 74, 0.5);
+  border-radius: 2px;
+}
+
+.xq-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 16px;
+}
+
+.xq-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.xq-field-wide {
+  grid-column: 1 / -1;
+}
+
+.xq-label {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--ink-2);
+}
+
+.xq-label i {
+  font-style: normal;
+  color: var(--seal);
+}
+
+.xq-field input,
+.xq-field select {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+  background: rgba(255, 252, 246, 0.78);
+  font-family: var(--sans);
+  font-size: 13.5px;
+  color: var(--ink);
+  outline: none;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.xq-field input::placeholder {
+  color: var(--ink-3);
+  opacity: 0.8;
+}
+
+.xq-field input:focus,
+.xq-field select:focus {
+  border-color: var(--seal);
+  box-shadow: 0 0 0 3px rgba(192, 57, 42, 0.12);
+}
+
+.xq-error {
+  margin: 12px 0 0;
+  padding: 7px 10px;
+  font-size: 12px;
+  color: var(--seal-deep);
+  background: rgba(192, 57, 42, 0.08);
+  border-left: 2px solid var(--seal);
+}
+
+.xq-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--line-strong);
+}
+
+.xq-del {
+  margin-left: auto;
+  color: var(--ink-3);
+  border-color: rgba(192, 57, 42, 0.35);
+}
+
+/* 足迹列表中的小区资料入口 */
+
+.visit-edit {
+  margin-left: auto;
+  padding: 2px 7px;
+  border: 1px solid rgba(168, 133, 74, 0.5);
+  border-radius: 2px;
+  background: transparent;
+  font-family: var(--serif);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: #8a672c;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.visit-edit:hover {
+  background: rgba(168, 133, 74, 0.12);
+  border-color: var(--gold);
+}
+
+.visit-edit + .visit-del {
+  margin-left: 0;
+}
+
+@media (max-width: 1180px) {
+  .xq-tools {
+    margin-left: 20px;
+    margin-right: 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xq-overlay,
+  .xq-dialog {
+    animation-duration: 0.01ms;
+  }
+}

@@ -118,7 +118,7 @@ function isSelectedFeature(k: string, selKey: string | null): boolean {
   if (k === selKey) return true;
   const kl = levelOf(k);
   const sl = levelOf(selKey);
-  if (sl !== 'town' && sl !== 'village') return false;
+  if (sl !== 'town' && sl !== 'village' && sl !== 'xiaoqu') return false;
   const kc = codeOf(k);
   const sc = codeOf(selKey);
   if (kl === 'county') return kc === sc.slice(0, 6);
@@ -164,7 +164,7 @@ export default function MapView() {
   const cityFile = useMemo(() => {
     if (!chinaMode || !lvl) return null;
     if (lvl === 'city') return cityGeoFile(code, special);
-    if (lvl === 'county' || lvl === 'town' || lvl === 'village') return countyGeoFileForArea(code, special);
+    if (lvl === 'county' || lvl === 'town' || lvl === 'village' || lvl === 'xiaoqu') return countyGeoFileForArea(code, special);
     return null;
   }, [chinaMode, lvl, code, special]);
 

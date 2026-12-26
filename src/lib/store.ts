@@ -16,24 +16,40 @@ import {
 } from './data';
 import { levelOf } from './keys';
 import { fullPathOf, nameOf } from './registry';
+import {
+  newXiaoquKey,
+  sanitizeXiaoqu,
+  syncXiaoquRegistry,
+  type Xiaoqu,
+  type XiaoquInput,
+  type XiaoquPatch,
+} from './xiaoqu';
 
-/* ------------------------------- 足迹（持久化） ------------------------------- */
+/* ------------------------------- 足迹与小区（持久化） ------------------------------- */
 
 interface TripsState {
   visits: Record<string, Visit>;
+  /** 小区：本地自录实体（x:村代码:本地id），是「录入」的持久化载体 */
+  xiaoqu: Record<string, Xiaoqu>;
   /** 切换某节点的"已盖章"状态，返回切换后是否为已到访 */
   toggle(key: string): boolean;
   update(key: string, patch: Partial<Pick<Visit, 'date' | 'note'>>): void;
   remove(key: string): void;
-  importMany(list: Visit[]): number;
+  importMany(list: unknown[]): number;
   seed(list: Visit[]): void;
+  /** 新增小区实体；stamp=true 时同时为它盖章 */
+  addXiaoqu(input: XiaoquInput, stamp?: boolean): Xiaoqu;
+  updateXiaoqu(key: string, patch: XiaoquPatch): void;
+  removeXiaoqu(key: string): void;
+  importXiaoqu(list: unknown[]): number;
+  seedXiaoqu(list: Xiaoqu[]): void;
   clear(): void;
 }
 
 function sanitizeVisit(raw: unknown): Visit | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
-  if (typeof r.key !== 'string' || !/^[cpmasv]:/.test(r.key)) return null;
+  if (typeof r.key !== 'string' || !/^[cpmasvx]:/.test(r.key)) return null;
   const key = r.key;
   return {
     key,
@@ -46,10 +62,25 @@ function sanitizeVisit(raw: unknown): Visit | null {
   };
 }
 
+function cleanXiaoquInput(input: XiaoquInput): XiaoquInput {
+  return {
+    villageCode: input.villageCode,
+    villageName: input.villageName,
+    villagePath: input.villagePath,
+    name: input.name.trim().slice(0, 60),
+    category: input.category || undefined,
+    builtYear: input.builtYear || undefined,
+    households: input.households != null && Number.isFinite(input.households) ? Math.max(0, Math.round(input.households)) : undefined,
+    address: input.address?.trim().slice(0, 120) || undefined,
+    developer: input.developer?.trim().slice(0, 60) || undefined,
+  };
+}
+
 export const useTrips = create<TripsState>()(
   persist(
     (set, get) => ({
       visits: {},
+      xiaoqu: {},
       toggle(key) {
         const cur = get().visits;
         if (cur[key]) {
@@ -95,14 +126,91 @@ export const useTrips = create<TripsState>()(
         for (const v of list) cur[v.key] = v;
         set({ visits: cur });
       },
+      addXiaoqu(input, stamp = true) {
+        const q: Xiaoqu = {
+          key: newXiaoquKey(input.villageCode),
+          ...cleanXiaoquInput(input),
+          createdAt: Date.now(),
+        };
+        const nextXiaoqu = { ...get().xiaoqu, [q.key]: q };
+        syncXiaoquRegistry(nextXiaoqu);
+        if (stamp) {
+          set({
+            xiaoqu: nextXiaoqu,
+            visits: {
+              ...get().visits,
+              [q.key]: {
+                key: q.key,
+                name: q.name,
+                path: fullPathOf(q.key),
+                level: 'xiaoqu',
+                createdAt: q.createdAt,
+              },
+            },
+          });
+        } else {
+          set({ xiaoqu: nextXiaoqu });
+        }
+        return q;
+      },
+      updateXiaoqu(key, patch) {
+        const cur = get().xiaoqu;
+        const old = cur[key];
+        if (!old) return;
+        const next: Xiaoqu = { ...old, ...patch, name: (patch.name ?? old.name).trim().slice(0, 60), updatedAt: Date.now() };
+        if (patch.address !== undefined) next.address = patch.address.trim().slice(0, 120) || undefined;
+        if (patch.developer !== undefined) next.developer = patch.developer.trim().slice(0, 60) || undefined;
+        if (patch.category !== undefined) next.category = patch.category || undefined;
+        if (patch.builtYear !== undefined) next.builtYear = patch.builtYear || undefined;
+        if (patch.households !== undefined) next.households = patch.households != null && Number.isFinite(patch.households) ? Math.max(0, Math.round(patch.households)) : undefined;
+        if (!next.name) return;
+        const nextXiaoqu = { ...cur, [key]: next };
+        syncXiaoquRegistry(nextXiaoqu);
+        // 小区改名时同步足迹快照里的名称
+        const visits = get().visits;
+        const patchedVisits = visits[key] && visits[key].name !== next.name ? { ...visits, [key]: { ...visits[key], name: next.name } } : visits;
+        set({ xiaoqu: nextXiaoqu, visits: patchedVisits });
+      },
+      removeXiaoqu(key) {
+        const cur = get().xiaoqu;
+        if (!cur[key]) return;
+        const next = { ...cur };
+        delete next[key];
+        syncXiaoquRegistry(next);
+        const visits = { ...get().visits };
+        delete visits[key];
+        const dlg = useUI.getState().xqDialog;
+        if (dlg?.editKey === key) useUI.setState({ xqDialog: null });
+        set({ xiaoqu: next, visits });
+      },
+      importXiaoqu(list) {
+        const cur = { ...get().xiaoqu };
+        let added = 0;
+        for (const raw of list) {
+          const q = sanitizeXiaoqu(raw);
+          if (!q) continue;
+          cur[q.key] = { ...cur[q.key], ...q };
+          added += 1;
+        }
+        syncXiaoquRegistry(cur);
+        set({ xiaoqu: cur });
+        return added;
+      },
+      seedXiaoqu(list) {
+        const cur = { ...get().xiaoqu };
+        for (const q of list) cur[q.key] = q;
+        syncXiaoquRegistry(cur);
+        set({ xiaoqu: cur });
+      },
       clear() {
-        set({ visits: {} });
+        set({ visits: {}, xiaoqu: {} });
+        syncXiaoquRegistry({});
       },
     }),
     {
       name: 'xingji.atlas.v1',
       version: 1,
-      partialize: (s) => ({ visits: s.visits }),
+      partialize: (s) => ({ visits: s.visits, xiaoqu: s.xiaoqu }),
     }
   )
 );
@@ -118,17 +226,26 @@ export interface Toast {
   sub?: string;
 }
 
+/** 新增 / 编辑小区弹窗的上下文：在哪条村 / 社区下录入，或正在编辑哪个小区 */
+export interface XqDialogState {
+  villageCode: string;
+  editKey?: string;
+}
+
 interface UIState {
   /** 当前探索上下文：世界 = []；中国根 = ['c:CHN']；下钻如 ['p:33','m:3301','a:330106'] */
   ctxKeys: string[];
   selectedKey: string | null;
   tab: Tab;
   toast: Toast | null;
+  xqDialog: XqDialogState | null;
   navigate(ctxKeys: string[], selectedKey?: string | null): void;
   select(key: string | null): void;
   setTab(tab: Tab): void;
   showToast(t: Omit<Toast, 'id'>): void;
   clearToast(id: number): void;
+  openXiaoquDialog(villageCode: string, editKey?: string): void;
+  closeXiaoquDialog(): void;
 }
 
 let toastSeq = 0;
@@ -138,6 +255,7 @@ export const useUI = create<UIState>()((set) => ({
   selectedKey: null,
   tab: 'explore',
   toast: null,
+  xqDialog: null,
   navigate(ctxKeys, selectedKey = ctxKeys[ctxKeys.length - 1] ?? null) {
     // 任何层级跳转都回到「探索」页，保证侧栏与地图上下文一致
     set({ ctxKeys, selectedKey, tab: 'explore' });
@@ -154,6 +272,12 @@ export const useUI = create<UIState>()((set) => ({
   },
   clearToast(id) {
     if (useUI.getState().toast?.id === id) set({ toast: null });
+  },
+  openXiaoquDialog(villageCode, editKey) {
+    set({ xqDialog: { villageCode, editKey } });
+  },
+  closeXiaoquDialog() {
+    set({ xqDialog: null });
   },
 }));
 
@@ -204,6 +328,8 @@ export async function boot(): Promise<void> {
       loadWorldGeo(),
       loadSearchIndex(),
     ]);
+    // 本地持久化的小区实体在启动时写回名册，保证卡片 / 盖章 / 搜索可用
+    syncXiaoquRegistry(useTrips.getState().xiaoqu);
     useBootStore.setState({ ready: true, error: null, meta, provinces, world, chinaGeo, worldGeo, search });
   } catch (e) {
     bootStarted = false;

@@ -8,6 +8,7 @@
  *   a:330106         区县（6 位）
  *   s:330106002      乡镇 / 街道（9 位）
  *   v:330106002051   村 / 社区（12 位）
+ *   x:330106002051:ab12cd  小区（本地自录，挂在村 / 社区之下；不参与行政代码体系）
  *
  * 中国的层级链由 12 位统计用区划代码的前缀决定；三类特殊结构需要跳过某些层级：
  *   - 直辖市（11/12/31/50）：无地市节点，区县直接挂在省级下
@@ -15,7 +16,7 @@
  *   - 不设区的地级市（东莞 4419 / 中山 4420 / 儋州 4604）：无区县节点，乡镇直接挂在市下
  */
 
-export type Level = 'country' | 'province' | 'city' | 'county' | 'town' | 'village';
+export type Level = 'country' | 'province' | 'city' | 'county' | 'town' | 'village' | 'xiaoqu';
 
 export interface Special {
   municipalities: string[];
@@ -26,7 +27,7 @@ export interface Special {
 
 export const CHINA = 'c:CHN';
 
-export const LEVEL_ORDER: Level[] = ['country', 'province', 'city', 'county', 'town', 'village'];
+export const LEVEL_ORDER: Level[] = ['country', 'province', 'city', 'county', 'town', 'village', 'xiaoqu'];
 
 export const LEVEL_LABEL: Record<Level, string> = {
   country: '国家',
@@ -35,6 +36,7 @@ export const LEVEL_LABEL: Record<Level, string> = {
   county: '区县',
   town: '乡镇 / 街道',
   village: '村 / 社区',
+  xiaoqu: '小区',
 };
 
 export const LEVEL_UNIT: Record<Level, string> = {
@@ -44,6 +46,7 @@ export const LEVEL_UNIT: Record<Level, string> = {
   county: '区县',
   town: '乡镇',
   village: '村',
+  xiaoqu: '个',
 };
 
 /** 地图粒度：面（有边界）/ 名录（仅名称，无边界） */
@@ -54,6 +57,7 @@ export const LEVEL_GRAIN: Record<Level, 'area' | 'directory'> = {
   county: 'area',
   town: 'directory',
   village: 'directory',
+  xiaoqu: 'directory',
 };
 
 export const LEVEL_HINT: Record<Level, string> = {
@@ -63,10 +67,11 @@ export const LEVEL_HINT: Record<Level, string> = {
   county: '区县级 · 地图面',
   town: '名录级 · 无边界面',
   village: '名录级 · 无边界面',
+  xiaoqu: '本地自录 · 无边界',
 };
 
-const PREFIX: Record<Level, string> = { country: 'c', province: 'p', city: 'm', county: 'a', town: 's', village: 'v' };
-const FROM_PREFIX: Record<string, Level> = { c: 'country', p: 'province', m: 'city', a: 'county', s: 'town', v: 'village' };
+const PREFIX: Record<Level, string> = { country: 'c', province: 'p', city: 'm', county: 'a', town: 's', village: 'v', xiaoqu: 'x' };
+const FROM_PREFIX: Record<string, Level> = { c: 'country', p: 'province', m: 'city', a: 'county', s: 'town', v: 'village', x: 'xiaoqu' };
 
 export function levelOf(key: string): Level {
   return FROM_PREFIX[key[0]] ?? 'country';
@@ -80,11 +85,22 @@ export function keyOf(level: Level, code: string): string {
   return PREFIX[level] + ':' + code;
 }
 
+export function isXiaoquKey(key: string): boolean {
+  return key.startsWith('x:');
+}
+
+/** 小区 key（x:村代码:本地id）→ 所属村 / 社区 12 位代码 */
+export function villageCodeOfXiaoqu(key: string): string {
+  return codeOf(key).split(':')[0];
+}
+
 /** 自身 + 所有上级，由深到浅（最后一项恒为自身所属国家 / c:CHN） */
 export function fullChain(key: string, special: Special): string[] {
   if (key.startsWith('c:')) return [key];
-  const code = codeOf(key);
   const lvl = levelOf(key);
+  const isX = lvl === 'xiaoqu';
+  // 小区 key 形如 x:村代码:本地id，上卷从所属村 / 社区开始
+  const code = isX ? codeOf(key).split(':')[0] : codeOf(key);
   const out: string[] = [key];
   const p2 = code.slice(0, 2);
   const c4 = code.slice(0, 4);
@@ -92,8 +108,9 @@ export function fullChain(key: string, special: Special): string[] {
   const bucket = special.bucketCities.includes(c4);
   const collapsed = special.collapsedCities.includes(c4);
 
-  if (lvl === 'village') out.push('s:' + code.slice(0, 9));
-  if (lvl === 'village' || lvl === 'town') {
+  if (isX) out.push('v:' + code);
+  if (lvl === 'village' || isX) out.push('s:' + code.slice(0, 9));
+  if (lvl === 'village' || lvl === 'town' || isX) {
     if (!collapsed) out.push('a:' + code.slice(0, 6));
   }
   if (lvl !== 'province' && lvl !== 'city' && !muni && !bucket) out.push('m:' + c4);

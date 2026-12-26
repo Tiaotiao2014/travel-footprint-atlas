@@ -12,6 +12,7 @@ function fmt(n: number): string {
 function Stats() {
   const totals = useBootStore((s) => s.meta!.totals);
   const lit = useLit();
+  const xiaoquTotal = useTrips((s) => Object.keys(s.xiaoqu).length);
   const counts = useMemo(() => {
     let country = 0;
     let province = 0;
@@ -19,6 +20,7 @@ function Stats() {
     let county = 0;
     let town = 0;
     let village = 0;
+    let xiaoqu = 0;
     for (const k of lit) {
       switch (k[0]) {
         case 'c':
@@ -39,9 +41,12 @@ function Stats() {
         case 'v':
           village += 1;
           break;
+        case 'x':
+          xiaoqu += 1;
+          break;
       }
     }
-    return { country, province, city, county, town, village };
+    return { country, province, city, county, town, village, xiaoqu };
   }, [lit]);
 
   const cells: Array<[string, number, number]> = [
@@ -70,6 +75,10 @@ function Stats() {
         </span>
         <span>
           村社区 <b>{fmt(counts.village)}</b> / {fmt(totals.villages)}
+        </span>
+        <span title="小区为本地自录，按已盖章的小区计数">
+          小区 <b>{fmt(counts.xiaoqu)}</b>
+          {xiaoquTotal > counts.xiaoqu ? ` / 已录 ${fmt(xiaoquTotal)}` : ''}
         </span>
       </div>
     </div>

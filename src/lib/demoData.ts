@@ -1,5 +1,6 @@
-/* 由 scripts/gen-demo.mjs 生成 —— 演示用足迹数据，代码均已在五级目录中校验 */
+/* 由 scripts/gen-demo.mjs 生成 —— 演示用足迹与小区数据，代码均已在五级目录中校验 */
 import type { Visit } from './data';
+import type { Xiaoqu } from './xiaoqu';
 
 export const DEMO_VISITS: Visit[] = [
   {
@@ -495,5 +496,51 @@ export const DEMO_VISITS: Visit[] = [
     "date": "2026-04-05",
     "note": "上保社区，住了一晚。",
     "createdAt": 1760176800000
+  },
+  {
+    "key": "x:330106002051:demo1",
+    "name": "北山雅苑",
+    "path": "中国 / 浙江省 / 杭州市 / 西湖区 / 北山街道 / 上保社区 / 北山雅苑",
+    "level": "xiaoqu",
+    "date": "2026-04-05",
+    "note": "楼下就是梧桐步道，走到断桥十分钟。",
+    "createdAt": 1759917600000
+  },
+  {
+    "key": "x:330106002051:demo2",
+    "name": "湖畔公寓",
+    "path": "中国 / 浙江省 / 杭州市 / 西湖区 / 北山街道 / 上保社区 / 湖畔公寓",
+    "level": "xiaoqu",
+    "date": "2025-10-02",
+    "createdAt": 1759658400000
+  }
+];
+
+export const DEMO_XIAOQU: Xiaoqu[] = [
+  {
+    "key": "x:330106002051:demo1",
+    "villageCode": "330106002051",
+    "villageName": "上保社区",
+    "villagePath": "中国 / 浙江省 / 杭州市 / 西湖区 / 北山街道 / 上保社区",
+    "name": "北山雅苑",
+    "category": "住宅小区",
+    "builtYear": "2008",
+    "households": 620,
+    "address": "北山街道上保社区北山街 18 号",
+    "developer": "湖畔置业",
+    "createdAt": 1759917600000
+  },
+  {
+    "key": "x:330106002051:demo2",
+    "villageCode": "330106002051",
+    "villageName": "上保社区",
+    "villagePath": "中国 / 浙江省 / 杭州市 / 西湖区 / 北山街道 / 上保社区",
+    "name": "湖畔公寓",
+    "category": "商住公寓",
+    "builtYear": "2016",
+    "households": 380,
+    "address": "北山街道上保社区环城西路 66 号",
+    "developer": "西湖城投",
+    "createdAt": 1759658400000
   }
 ];

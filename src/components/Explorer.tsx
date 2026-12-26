@@ -1,9 +1,18 @@
 import { useMemo } from 'react';
 import { loadChunk, loadCities } from '../lib/data';
 import { useAsync, useLit } from '../lib/hooks';
-import { CHINA, chunkKeyFor, codeOf, ctxPathFor, levelOf, type Level } from '../lib/keys';
-import { nameOf, useRegistryVersion } from '../lib/registry';
+import {
+  CHINA,
+  chunkKeyFor,
+  codeOf,
+  ctxPathFor,
+  levelOf,
+  villageCodeOfXiaoqu,
+  type Level,
+} from '../lib/keys';
+import { fullPathOf, nameOf, useRegistryVersion } from '../lib/registry';
 import { stampAt, useBootStore, useTrips, useUI } from '../lib/store';
+import { xiaoquSubtitle } from '../lib/xiaoqu';
 
 interface Row {
   key: string;
@@ -56,6 +65,8 @@ export default function Explorer() {
   const navigate = useUI((s) => s.navigate);
   const select = useUI((s) => s.select);
   const selectedKey = useUI((s) => s.selectedKey);
+  const openXiaoquDialog = useUI((s) => s.openXiaoquDialog);
+  const xiaoqu = useTrips((s) => s.xiaoqu);
   const lit = useLit();
   const regV = useRegistryVersion();
 
@@ -67,8 +78,16 @@ export default function Explorer() {
 
   const citiesKey = lvl === 'province' && !isMuni ? code : null;
   const citiesState = useAsync(citiesKey, loadCities);
-  const chunkKey = lastKey && lvl && lvl !== 'country' && !isNonCnCountry ? chunkKeyFor(lvl, code, special) : null;
+  // 村 / 社区与小区列表来自本地存储，不需要再拉目录分片
+  const chunkKey =
+    lastKey && lvl && lvl !== 'country' && !isNonCnCountry && lvl !== 'village' && lvl !== 'xiaoqu'
+      ? chunkKeyFor(lvl, code, special)
+      : null;
   const chunkState = useAsync(chunkKey, loadChunk);
+
+  // 当前是否处在某个村 / 社区（含其下小区）的上下文
+  const villageCtxCode =
+    lvl === 'village' ? code : lvl === 'xiaoqu' && lastKey ? villageCodeOfXiaoqu(lastKey) : null;
 
   const { groups, loading, error, hint, unitLabel } = useMemo(() => {
     let groups: Group[] = [];
@@ -109,7 +128,7 @@ export default function Explorer() {
           rows: [{ key: lastKey!, name: nameOf(lastKey!), sub: '国家级打卡 · 无下级区划名录', level: 'country', canDrill: false }],
         },
       ];
-      hint = '全球范围的粒度为「国家」：可直接盖章，暂不提供境外下级区划。中国境内可一路下钻到乡镇与村。';
+      hint = '全球范围的粒度为「国家」：可直接盖章，暂不提供境外下级区划。中国境内可一路下钻到乡镇、村与小区。';
       unitLabel = '个国家';
     } else if (lvl === 'province') {
       if (isMuni) {
@@ -152,7 +171,56 @@ export default function Explorer() {
           unitLabel = '个地市';
         }
       }
-    } else if (lvl === 'city' || lvl === 'county' || lvl === 'town' || lvl === 'village') {
+    } else if (lvl === 'town') {
+      if (chunkState.loading) loading = true;
+      else if (chunkState.error) error = true;
+      else if (chunkState.data) {
+        const chunk = chunkState.data;
+        const streetCode = code.slice(0, 9);
+        const lists = chunk.direct
+          ? [{ base: chunk.k + '00', streets: chunk.s ?? [] }]
+          : (chunk.areas ?? []).map((a) => ({ base: a.k, streets: a.s ?? [] }));
+        let streets: Array<[string, string, Array<[string, string]>]> = [];
+        for (const l of lists) {
+          if (l.base === streetCode.slice(0, 6)) streets = l.streets;
+        }
+        let villages: Array<[string, string]> = [];
+        for (const [sfx, , vs] of streets) {
+          if (streetCode.slice(6) === sfx) villages = vs;
+        }
+        groups = [
+          {
+            rows: villages.map(([vsfx, vname]) => ({
+              key: 'v:' + streetCode + vsfx,
+              name: vname,
+              level: 'village' as Level,
+              canDrill: true, // 进入村 / 社区，查看其下录入的小区
+            })),
+          },
+        ];
+        unitLabel = '个村 / 社区';
+      }
+    } else if (lvl === 'village' || lvl === 'xiaoqu') {
+      // 村 / 社区 → 本地自录的小区列表
+      const vcode = lvl === 'xiaoqu' ? villageCodeOfXiaoqu(lastKey!) : code;
+      const list = Object.values(xiaoqu)
+        .filter((q) => q.villageCode === vcode)
+        .sort((a, b) => b.createdAt - a.createdAt);
+      groups = list.length
+        ? [
+            {
+              rows: list.map((q) => ({
+                key: q.key,
+                name: q.name,
+                sub: xiaoquSubtitle(q) || undefined,
+                level: 'xiaoqu' as Level,
+                canDrill: false,
+              })),
+            },
+          ]
+        : [];
+      unitLabel = '个小区';
+    } else if (lvl === 'city' || lvl === 'county') {
       if (chunkState.loading) loading = true;
       else if (chunkState.error) error = true;
       else if (chunkState.data) {
@@ -185,7 +253,7 @@ export default function Explorer() {
             ];
             unitLabel = '个区县';
           }
-        } else if (lvl === 'county') {
+        } else {
           const area = chunk.areas?.find((a) => a.k === code);
           groups = [
             {
@@ -199,41 +267,16 @@ export default function Explorer() {
             },
           ];
           unitLabel = '个乡镇 / 街道';
-        } else {
-          // town / village：列出所属街道下的全部村社
-          const streetCode = code.slice(0, 9);
-          const lists = chunk.direct
-            ? [{ base: chunk.k + '00', streets: chunk.s ?? [] }]
-            : (chunk.areas ?? []).map((a) => ({ base: a.k, streets: a.s ?? [] }));
-          let streets: Array<[string, string, Array<[string, string]>]> = [];
-          for (const l of lists) {
-            if (l.base === streetCode.slice(0, 6)) streets = l.streets;
-          }
-          let villages: Array<[string, string]> = [];
-          for (const [sfx, , vs] of streets) {
-            if (streetCode.slice(6) === sfx) villages = vs;
-          }
-          groups = [
-            {
-              rows: villages.map(([vsfx, vname]) => ({
-                key: 'v:' + streetCode + vsfx,
-                name: vname,
-                level: 'village' as Level,
-                canDrill: false,
-              })),
-            },
-          ];
-          unitLabel = '个村 / 社区';
         }
       }
     }
 
     const total = groups.reduce((s, g) => s + g.rows.length, 0);
-    if (total === 0 && !loading && !error && !isNonCnCountry && lvl && lvl !== 'country') {
-      hint = lvl === 'county' || lvl === 'town' || lvl === 'village' ? '该节点暂无下级名录。' : hint;
+    if (total === 0 && !loading && !error && !isNonCnCountry && lvl && (lvl === 'county' || lvl === 'town')) {
+      hint = '该节点暂无下级名录。';
     }
     return { groups, loading, error, hint, unitLabel };
-  }, [lvl, lastKey, isNonCnCountry, isMuni, provinces, world, citiesState, chunkState, special, code]);
+  }, [lvl, lastKey, isNonCnCountry, isMuni, provinces, world, citiesState, chunkState, special, code, xiaoqu]);
 
   // 面包屑
   const crumbs = useMemo(() => {
@@ -250,7 +293,11 @@ export default function Explorer() {
 
   const total = groups.reduce((s, g) => s + g.rows.length, 0);
   const litCount = groups.reduce((s, g) => s + g.rows.filter((r) => lit.has(r.key)).length, 0);
-  const isDirectoryList = lvl === 'county' || lvl === 'town' || lvl === 'village' || (lvl === 'city' && !!chunkState.data?.direct);
+  const isXiaoquList = lvl === 'village' || lvl === 'xiaoqu';
+  const isDirectoryList =
+    lvl === 'county' || lvl === 'town' || isXiaoquList || (lvl === 'city' && !!chunkState.data?.direct);
+
+  const villageName = villageCtxCode ? fullPathOf('v:' + villageCtxCode).split(' / ').pop() || nameOf('v:' + villageCtxCode) : '';
 
   const openRow = (r: Row) => {
     if (r.canDrill) navigate(ctxPathFor(r.key, special), r.key);
@@ -304,6 +351,16 @@ export default function Explorer() {
         </div>
       )}
 
+      {/* 村 / 社区上下文：小区录入入口 */}
+      {villageCtxCode && !loading && !error && total > 0 && (
+        <div className="xq-tools">
+          <span className="xq-tools-text">以下小区由本地录入 · 仅保存在这台电脑</span>
+          <button type="button" className="btn xq-add" onClick={() => openXiaoquDialog(villageCtxCode)}>
+            ＋ 新增小区
+          </button>
+        </div>
+      )}
+
       {!loading && !error && (
         <div className="groups">
           {groups.map((g, gi) => (
@@ -314,13 +371,21 @@ export default function Explorer() {
                   const isSelected = selectedKey === r.key;
                   const isLit = lit.has(r.key);
                   const directory = r.level === 'town' || r.level === 'village';
+                  const tag = r.level === 'xiaoqu' ? '小区' : directory ? '名录' : '';
                   return (
                     <li key={r.key} className={'row' + (isSelected ? ' is-selected' : '') + (isLit ? ' is-lit' : '')}>
                       <button type="button" className="row-main" onClick={() => openRow(r)} title={r.canDrill ? '进入下一级' : '查看详情'}>
                         <span className="row-name">{r.name}</span>
                         {r.sub && <span className="row-sub">{r.sub}</span>}
                       </button>
-                      {directory && <span className="grain-tag" title="名录级数据：可盖章与统计，不绘制边界">名录</span>}
+                      {tag && (
+                        <span
+                          className={'grain-tag' + (r.level === 'xiaoqu' ? ' is-xiaoqu' : '')}
+                          title={r.level === 'xiaoqu' ? '小区：挂在村 / 社区下的本地自录名录级记录' : '名录级数据：可盖章与统计，不绘制边界'}
+                        >
+                          {tag}
+                        </span>
+                      )}
                       <StampButton row={r} lit={isLit} />
                     </li>
                   );
@@ -331,9 +396,31 @@ export default function Explorer() {
         </div>
       )}
 
-      {isDirectoryList && !loading && !error && total > 0 && (
+      {/* 村 / 社区下还没有小区时的空态 */}
+      {villageCtxCode && !loading && !error && total === 0 && (
+        <div className="xq-empty">
+          <div className="xq-empty-seal" aria-hidden="true">
+            小 区
+          </div>
+          <h3>「{villageName}」还没有小区记录</h3>
+          <p>
+            小区是挂在村 / 社区之下的<strong>本地自录</strong>条目：填写名称与基础字段后即可盖章，并自动上卷点亮所属村 / 社区及各级区划。
+          </p>
+          <button type="button" className="btn primary" onClick={() => openXiaoquDialog(villageCtxCode)}>
+            ＋ 录入第一个小区
+          </button>
+        </div>
+      )}
+
+      {isXiaoquList && !loading && !error && total > 0 && (
         <p className="grain-note">
-          乡镇 / 街道与村 / 社区为<strong>名录级</strong>数据：可逐级盖章并上卷统计到所属区县，地图不绘制其边界，只定位到区县一层。
+          小区为<strong>本地自录</strong>的名录级记录：可盖章并上卷统计到所属村 / 社区及上级区划，地图不绘制边界；名称、类别、建成年份、户数等字段仅保存在本机。
+        </p>
+      )}
+
+      {isDirectoryList && !isXiaoquList && !loading && !error && total > 0 && (
+        <p className="grain-note">
+          乡镇 / 街道与村 / 社区为<strong>名录级</strong>数据：可逐级盖章并上卷统计到所属区县，地图不绘制其边界，只定位到区县一层；进入村 / 社区后还可继续录入小区。
         </p>
       )}
     </div>

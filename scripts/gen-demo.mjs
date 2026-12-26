@@ -139,6 +139,7 @@ function findInChunk(chunk, code) {
   }
   return null;
 }
+const deepPaths = {};
 for (const [key, [date, note]] of Object.entries(DEEP_SPEC)) {
   const code = key.slice(2);
   const areaCode = code.slice(0, 6);
@@ -149,13 +150,65 @@ for (const [key, [date, note]] of Object.entries(DEEP_SPEC)) {
   if (!found || !areaName) throw new Error('unknown deep node ' + key);
   const level = code.length === 9 ? 'town' : 'village';
   const vpath = ['中国', prov.name, ...(muni ? [] : [city ? city.name : '?']), areaName, ...(found.parentStreet ? [found.parentStreet] : []), found.name].join(' / ');
+  deepPaths[key] = vpath;
   push(key, found.name, vpath, level, date, note);
 }
 
-const out = `/* 由 scripts/gen-demo.mjs 生成 —— 演示用足迹数据，代码均已在五级目录中校验 */
+/* ---------------- 演示用小区（挂在 上保社区 v:330106002051 下） ---------------- */
+const VILLAGE_KEY = 'v:330106002051';
+const villagePath = deepPaths[VILLAGE_KEY];
+if (!villagePath) throw new Error('demo village missing');
+const villageName = villagePath.split(' / ').pop();
+const XQ_SPEC = [
+  {
+    id: 'demo1',
+    name: '北山雅苑',
+    category: '住宅小区',
+    builtYear: '2008',
+    households: 620,
+    address: '北山街道上保社区北山街 18 号',
+    developer: '湖畔置业',
+    date: '2026-04-05',
+    note: '楼下就是梧桐步道，走到断桥十分钟。',
+  },
+  {
+    id: 'demo2',
+    name: '湖畔公寓',
+    category: '商住公寓',
+    builtYear: '2016',
+    households: 380,
+    address: '北山街道上保社区环城西路 66 号',
+    developer: '西湖城投',
+    date: '2025-10-02',
+    note: '',
+  },
+];
+const xiaoqu = [];
+for (const x of XQ_SPEC) {
+  const key = 'x:' + VILLAGE_KEY.slice(2) + ':' + x.id;
+  xiaoqu.push({
+    key,
+    villageCode: VILLAGE_KEY.slice(2),
+    villageName,
+    villagePath,
+    name: x.name,
+    category: x.category,
+    builtYear: x.builtYear,
+    households: x.households,
+    address: x.address,
+    developer: x.developer,
+    createdAt: clock,
+  });
+  push(key, x.name, villagePath + ' / ' + x.name, 'xiaoqu', x.date, x.note);
+}
+
+const out = `/* 由 scripts/gen-demo.mjs 生成 —— 演示用足迹与小区数据，代码均已在五级目录中校验 */
 import type { Visit } from './data';
+import type { Xiaoqu } from './xiaoqu';
 
 export const DEMO_VISITS: Visit[] = ${JSON.stringify(visits, null, 2)};
+
+export const DEMO_XIAOQU: Xiaoqu[] = ${JSON.stringify(xiaoqu, null, 2)};
 `;
 fs.writeFileSync(path.join(ROOT, 'src', 'lib', 'demoData.ts'), out);
 console.log(`demo visits: ${visits.length}`);

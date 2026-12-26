@@ -1,5 +1,5 @@
 import { useMemo, useRef } from 'react';
-import { DEMO_VISITS } from '../lib/demoData';
+import { DEMO_VISITS, DEMO_XIAOQU } from '../lib/demoData';
 import type { Visit } from '../lib/data';
 import { LEVEL_GRAIN, LEVEL_LABEL } from '../lib/keys';
 import { useTrips, useUI } from '../lib/store';
@@ -8,6 +8,8 @@ export default function VisitsPanel() {
   const visits = useTrips((s) => s.visits);
   const update = useTrips((s) => s.update);
   const remove = useTrips((s) => s.remove);
+  const xiaoqu = useTrips((s) => s.xiaoqu);
+  const openXiaoquDialog = useUI((s) => s.openXiaoquDialog);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const list = useMemo(() => Object.values(visits).sort((a, b) => b.createdAt - a.createdAt), [visits]);
@@ -16,7 +18,13 @@ export default function VisitsPanel() {
   const notify = (title: string, sub?: string) => useUI.getState().showToast({ kind: 'info', title, sub });
 
   const exportJson = () => {
-    const payload = { app: 'xingji-atlas', version: 1, exportedAt: new Date().toISOString(), visits: list };
+    const payload = {
+      app: 'xingji-atlas',
+      version: 2,
+      exportedAt: new Date().toISOString(),
+      visits: list,
+      xiaoqu: Object.values(useTrips.getState().xiaoqu),
+    };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const d = new Date();
@@ -28,17 +36,21 @@ export default function VisitsPanel() {
     a.click();
     a.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 4000);
-    notify('已导出备份', `${list.length} 条足迹`);
+    const xqCount = Object.keys(useTrips.getState().xiaoqu).length;
+    notify('已导出备份', `${list.length} 条足迹${xqCount ? ` · ${xqCount} 个小区` : ''}`);
   };
 
   const importJson = async (file: File) => {
     try {
-      const data = JSON.parse(await file.text()) as { visits?: unknown } | unknown[];
+      const data = JSON.parse(await file.text()) as { visits?: unknown; xiaoqu?: unknown } | unknown[];
       const arr = Array.isArray(data) ? data : Array.isArray(data?.visits) ? data.visits : null;
-      if (!arr) throw new Error('bad format');
-      const n = useTrips.getState().importMany(arr);
-      if (n === 0) notify('没有可导入的足迹', '请检查文件格式');
-      else notify('导入完成', `已合并 ${n} 条足迹`);
+      const xqArr = !Array.isArray(data) && Array.isArray(data?.xiaoqu) ? data.xiaoqu : [];
+      if (!arr && xqArr.length === 0) throw new Error('bad format');
+      // 先导入小区实体，再导入足迹，保证足迹能挂到已注册的名册上
+      const nx = useTrips.getState().importXiaoqu(xqArr);
+      const n = useTrips.getState().importMany(arr ?? []);
+      if (n === 0 && nx === 0) notify('没有可导入的内容', '请检查文件格式');
+      else notify('导入完成', `已合并 ${n} 条足迹${nx ? ` · ${nx} 个小区` : ''}`);
       useUI.getState().setTab('visits');
     } catch {
       notify('导入失败', '文件不是有效的足迹 JSON');
@@ -46,8 +58,9 @@ export default function VisitsPanel() {
   };
 
   const seed = () => {
+    useTrips.getState().seedXiaoqu(DEMO_XIAOQU);
     useTrips.getState().seed(DEMO_VISITS);
-    notify('已载入示例足迹', `${DEMO_VISITS.length} 处盖章`);
+    notify('已载入示例足迹', `${DEMO_VISITS.length} 处盖章 · ${DEMO_XIAOQU.length} 个小区`);
     useUI.getState().navigate([], null);
   };
 
@@ -115,6 +128,16 @@ export default function VisitsPanel() {
                   <span className={'chip' + (LEVEL_GRAIN[v.level] === 'directory' ? ' dir' : '')}>
                     {v.level === 'country' ? '国家' : LEVEL_LABEL[v.level]}
                   </span>
+                  {v.level === 'xiaoqu' && xiaoqu[v.key] && (
+                    <button
+                      type="button"
+                      className="visit-edit"
+                      title="编辑小区基础字段"
+                      onClick={() => openXiaoquDialog(xiaoqu[v.key].villageCode, v.key)}
+                    >
+                      编辑资料
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="visit-del"
