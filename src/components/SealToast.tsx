@@ -1,8 +1,10 @@
 import { useEffect } from 'react';
 import { useSettings } from '../lib/settings';
+import { useT } from '../lib/i18n';
 import { useUI } from '../lib/store';
 
 export default function SealToast() {
+  const t = useT();
   const toast = useUI((s) => s.toast);
   const sealAnimation = useSettings((s) => s.settings.sealAnimation);
 
@@ -24,7 +26,7 @@ export default function SealToast() {
           <span>已</span>
           <span>到</span>
         </div>
-        <div className="seal-caption">已盖戳 · {toast.sub}</div>
+        <div className="seal-caption">{t('已盖戳')} · {toast.sub}</div>
       </div>
     );
   }

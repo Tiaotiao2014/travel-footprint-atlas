@@ -28,6 +28,8 @@ import {
 import { levelOf } from './keys';
 import { fullPathOf, nameOf } from './registry';
 import { createSafeJSONStorage, useStorageHealth } from './safeStorage';
+import { t, localizeName } from './i18n';
+import { getSettings } from './settings';
 import { sanitizeVisit } from './records';
 import {
   newXiaoquKey,
@@ -346,9 +348,13 @@ export const useUI = create<UIState>()((set) => ({
 /** 盖章 / 撤销并弹出提示，返回切换后状态 */
 export function stampAt(key: string): boolean {
   const added = useTrips.getState().toggle(key);
-  const name = nameOf(key);
-  if (added) useUI.getState().showToast({ kind: 'seal', title: '已盖章', sub: name });
-  else useUI.getState().showToast({ kind: 'undo', title: '已撤销', sub: name });
+  let name = nameOf(key);
+  if (key.startsWith('c:')) {
+    const wc = useBootStore.getState().world.find((c) => c.iso3 === key.slice(2));
+    if (wc) name = localizeName(getSettings().language, wc.zh, wc.en, name);
+  }
+  if (added) useUI.getState().showToast({ kind: 'seal', title: t('已盖章'), sub: name });
+  else useUI.getState().showToast({ kind: 'undo', title: t('已撤销'), sub: name });
   return added;
 }
 

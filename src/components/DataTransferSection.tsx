@@ -11,6 +11,7 @@ import {
   type ParsedUserData,
 } from '../lib/persistence';
 import { useTrips, useUI } from '../lib/store';
+import { useT } from '../lib/i18n';
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const LARGE_FILE_BYTES = 2 * 1024 * 1024;
@@ -35,6 +36,7 @@ interface ImportFlow {
 }
 
 function fmtBytes(n: number): string {
+  // 单位统一使用国际符号，数值格式随当前语言
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
   return `${(n / 1024 / 1024).toFixed(2)} MB`;
@@ -44,10 +46,10 @@ function tick(ms = 16): Promise<void> {
   return new Promise((r) => window.setTimeout(r, ms));
 }
 
-function integrityLabel(i: ParsedUserData['integrity']): string {
-  if (i === 'verified') return 'SHA-256 校验通过';
-  if (i === 'mismatch') return '校验摘要不一致（按有效字段恢复）';
-  return '无校验摘要（旧格式）';
+function integrityLabel(i: ParsedUserData['integrity'], t: (s: string) => string): string {
+  if (i === 'verified') return t('SHA-256 校验通过');
+  if (i === 'mismatch') return t('校验摘要不一致（按有效字段恢复）');
+  return t('无校验摘要（旧格式）');
 }
 
 function exportNameHint(): string {
@@ -56,20 +58,21 @@ function exportNameHint(): string {
   return `xingji-footprints-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.json`;
 }
 
-function describeError(e: unknown): { title: string; hint: string } {
+function describeError(e: unknown, t: (s: string, vars?: Record<string, string | number | undefined | null>) => string): { title: string; hint: string } {
   if (e instanceof UserDataParseError) {
     if (e.code === 'invalid-json') {
-      return { title: '文件不是有效的 JSON', hint: e.message + '。请确认选择的是从「行迹」导出的 .json 文件，未被文本编辑器改坏。' };
+      return { title: t('文件不是有效的 JSON'), hint: e.message + t('。请确认选择的是从「行迹」导出的 .json 文件，未被文本编辑器改坏。') };
     }
     if (e.code === 'corrupt') {
-      return { title: '文件中的记录全部无效', hint: e.message + '。字段可能被改动或文件已损坏，建议改用其他备份文件。' };
+      return { title: t('文件中的记录全部无效'), hint: e.message + t('。字段可能被改动或文件已损坏，建议改用其他备份文件。') };
     }
-    return { title: '文件格式不符合要求', hint: e.message + '。需要「行迹」导出的备份，或包含 visits / xiaoqu 数组的旧版 JSON。' };
+    return { title: t('文件格式不符合要求'), hint: e.message + t('。需要「行迹」导出的备份，或包含 visits / xiaoqu 数组的旧版 JSON。') };
   }
-  return { title: '导入失败', hint: e instanceof Error ? e.message : String(e) };
+  return { title: t('导入失败'), hint: e instanceof Error ? e.message : String(e) };
 }
 
 export default function DataTransferSection() {
+  const t = useT();
   const visits = useTrips((s) => s.visits);
   const xiaoqu = useTrips((s) => s.xiaoqu);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -92,14 +95,14 @@ export default function DataTransferSection() {
       setExportResult(r);
       useUI.getState().showToast({
         kind: 'info',
-        title: '已导出数据文件',
-        sub: `${r.filename} · ${r.visitCount} 条足迹${r.xiaoquCount ? ` · ${r.xiaoquCount} 个小区` : ''}`,
+        title: t('已导出数据文件'),
+        sub: `${r.filename} · ${r.visitCount} ${t('条足迹')}${r.xiaoquCount ? ` · ${r.xiaoquCount} ${t('个小区')}` : ''}`,
       });
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       setExportError(msg);
       setExportResult(null);
-      useUI.getState().showToast({ kind: 'info', title: '导出失败', sub: msg });
+      useUI.getState().showToast({ kind: 'info', title: t('导出失败'), sub: msg });
     } finally {
       setExporting(false);
     }
@@ -120,8 +123,8 @@ export default function DataTransferSection() {
         mode: chosenMode,
         fileName: file.name,
         fileSize: file.size,
-        errorTitle: '文件类型不支持',
-        errorHint: `仅支持 .json 备份文件，当前选择的是「${file.name}」。请重新选择从「行迹」导出的 JSON 文件。`,
+        errorTitle: t('文件类型不支持'),
+        errorHint: t('仅支持 .json 备份文件，当前选择的是「{name}」。请重新选择从「行迹」导出的 JSON 文件。', { name: file.name }),
       });
       return;
     }
@@ -131,8 +134,8 @@ export default function DataTransferSection() {
         mode: chosenMode,
         fileName: file.name,
         fileSize: 0,
-        errorTitle: '文件为空',
-        errorHint: '该文件为 0 字节，没有可读取的内容。请确认文件完整复制或重新导出。',
+        errorTitle: t('文件为空'),
+        errorHint: t('该文件为 0 字节，没有可读取的内容。请确认文件完整复制或重新导出。'),
       });
       return;
     }
@@ -142,13 +145,13 @@ export default function DataTransferSection() {
         mode: chosenMode,
         fileName: file.name,
         fileSize: file.size,
-        errorTitle: '文件过大',
-        errorHint: `文件 ${fmtBytes(file.size)} 超过 ${fmtBytes(MAX_FILE_BYTES)} 上限，已停止读取以免页面卡顿。`,
+        errorTitle: t('文件过大'),
+        errorHint: t('文件 {size} 超过 {max} 上限，已停止读取以免页面卡顿。', { size: fmtBytes(file.size), max: fmtBytes(MAX_FILE_BYTES) }),
       });
       return;
     }
     const large = file.size > LARGE_FILE_BYTES;
-    setFlow({ phase: 'working', mode: chosenMode, fileName: file.name, fileSize: file.size, step: '读取文件…', pct: 6, large });
+    setFlow({ phase: 'working', mode: chosenMode, fileName: file.name, fileSize: file.size, step: t('读取文件…'), pct: 6, large });
     await tick();
 
     // 2) 读取文件
@@ -161,14 +164,14 @@ export default function DataTransferSection() {
         mode: chosenMode,
         fileName: file.name,
         fileSize: file.size,
-        errorTitle: '读取文件失败',
+        errorTitle: t('读取文件失败'),
         errorHint: e instanceof Error ? e.message : String(e),
       });
       return;
     }
 
     // 3) 解析 JSON 并逐条校验字段（大文件分片并回报进度）
-    setFlow({ phase: 'working', mode: chosenMode, fileName: file.name, fileSize: file.size, step: '解析并校验字段…', pct: 18, large });
+    setFlow({ phase: 'working', mode: chosenMode, fileName: file.name, fileSize: file.size, step: t('解析并校验字段…'), pct: 18, large });
     await tick();
     let parsed: ParsedUserData;
     try {
@@ -176,13 +179,13 @@ export default function DataTransferSection() {
         onProgress: (f) => {
           setFlow((prev) =>
             prev.phase === 'working'
-              ? { ...prev, step: '解析并校验字段…', pct: Math.min(78, Math.round(18 + f * 58)) }
+              ? { ...prev, step: t('解析并校验字段…'), pct: Math.min(78, Math.round(18 + f * 58)) }
               : prev,
           );
         },
       });
     } catch (e) {
-      const d = describeError(e);
+      const d = describeError(e, t);
       setFlow({
         phase: 'error',
         mode: chosenMode,
@@ -195,7 +198,7 @@ export default function DataTransferSection() {
     }
 
     // 4) 与本机数据对比，生成预览（不修改数据）
-    setFlow({ phase: 'working', mode: chosenMode, fileName: file.name, fileSize: file.size, step: '对比本机数据…', pct: 86, large });
+    setFlow({ phase: 'working', mode: chosenMode, fileName: file.name, fileSize: file.size, step: t('对比本机数据…'), pct: 86, large });
     await tick();
     const preview = previewUserDataImport(parsed, chosenMode);
     setFlow({
@@ -206,7 +209,7 @@ export default function DataTransferSection() {
       large,
       parsed,
       preview,
-      step: '等待确认',
+      step: t('等待确认'),
       pct: 100,
     });
   };
@@ -215,16 +218,16 @@ export default function DataTransferSection() {
     const parsed = flow.parsed;
     if (!parsed || flow.phase !== 'preview') return;
     const chosenMode = flow.mode;
-    setFlow((prev) => ({ ...prev, phase: 'working', step: chosenMode === 'replace' ? '替换本机数据…' : '合并写入数据…', pct: 90 }));
+    setFlow((prev) => ({ ...prev, phase: 'working', step: chosenMode === 'replace' ? t('替换本机数据…') : t('合并写入数据…'), pct: 90 }));
     await tick(24);
     try {
       const result = await applyUserDataImport(parsed, chosenMode);
-      setFlow((prev) => ({ ...prev, phase: 'done', result, step: '完成', pct: 100, preview: undefined }));
+      setFlow((prev) => ({ ...prev, phase: 'done', result, step: t('完成'), pct: 100, preview: undefined }));
       const changed = result.visitsAdded + result.visitsUpdated + result.xiaoquAdded + result.xiaoquUpdated + result.visitsRemoved + result.xiaoquRemoved;
       useUI.getState().showToast({
         kind: 'info',
-        title: chosenMode === 'replace' ? '已用文件替换本机数据' : changed > 0 ? '合并导入完成' : '没有变更',
-        sub: `${result.visitsAdded} 新增 · ${result.visitsUpdated} 更新 · ${result.visitsUnchanged} 未变化${result.visitsRemoved ? ` · ${result.visitsRemoved} 移除` : ''}`,
+        title: chosenMode === 'replace' ? t('已用文件替换本机数据') : changed > 0 ? t('合并导入完成') : t('没有变更'),
+        sub: `${result.visitsAdded} ${t('新增')} · ${result.visitsUpdated} ${t('更新')} · ${result.visitsUnchanged} ${t('未变化')}${result.visitsRemoved ? ` · ${result.visitsRemoved} ${t('移除')}` : ''}`,
       });
       if (changed > 0) {
         // 与旧入口一致：导入后切到「足迹」页方便核对结果；弹窗保持打开展示结果
@@ -235,7 +238,7 @@ export default function DataTransferSection() {
         ...prev,
         phase: 'error',
         parsed: undefined,
-        errorTitle: '写入数据失败',
+        errorTitle: t('写入数据失败'),
         errorHint: e instanceof Error ? e.message : String(e),
       }));
     }
@@ -249,77 +252,73 @@ export default function DataTransferSection() {
   return (
     <section className="st-section dt-section" aria-labelledby="st-data-title">
       <div className="st-head">
-        <h3 id="st-data-title">数据导入 / 导出</h3>
+        <h3 id="st-data-title">{t('数据导入 / 导出')}</h3>
         <p>
-          导出 JSON 备份文件，或从备份文件恢复本机数据。所有解析与写入均在本机完成，不会上传。
+          {t('导出 JSON 备份文件，或从备份文件恢复本机数据。所有解析与写入均在本机完成，不会上传。')}
         </p>
       </div>
 
       {/* 导出 */}
-      <div className="dt-card" aria-label="导出数据">
+      <div className="dt-card" aria-label={t('导出数据')}>
         <div className="dt-card-head">
-          <h4>导出备份</h4>
+          <h4>{t('导出备份')}</h4>
           <span className="dt-count">
-            当前 {visitCount} 条足迹 · {xiaoquCount} 个小区
+            {t('当前 {v} 条足迹 · {x} 个小区', { v: visitCount, x: xiaoquCount })}
           </span>
         </div>
         <dl className="dt-rules">
           <div>
-            <dt>文件格式</dt>
+            <dt>{t('文件格式')}</dt>
             <dd>
-              JSON <code>version 3</code>，含 <code>app</code>、<code>updatedAt</code>、<code>savedAt</code> 与 SHA-256 校验摘要
-              <code>integrity</code>
+              {t('JSON version 3，含 app、updatedAt、savedAt 与 SHA-256 校验摘要 integrity')}
             </dd>
           </div>
           <div>
-            <dt>导出字段</dt>
+            <dt>{t('导出字段')}</dt>
             <dd>
-              足迹：<code>key</code>、<code>name</code>、<code>path</code>、<code>level</code>、<code>date?</code>、<code>note?</code>、
-              <code>createdAt</code>；小区：<code>key</code>、<code>villageCode</code>、<code>villageName</code>、<code>villagePath</code>、
-              <code>name</code>、<code>category?</code>、<code>builtYear?</code>、<code>households?</code>、<code>address?</code>、
-              <code>developer?</code>、<code>createdAt</code>、<code>updatedAt?</code>
+              {t('足迹：key、name、path、level、date?、note?、createdAt；小区：key、villageCode、villageName、villagePath、name、category?、builtYear?、households?、address?、developer?、createdAt、updatedAt?')}
             </dd>
           </div>
           <div>
-            <dt>排序规则</dt>
+            <dt>{t('排序规则')}</dt>
             <dd>
-              足迹按层级 国→境外一级→省→市→县→乡镇→村→小区，同层级按 <code>key</code> 字典序；小区按 <code>key</code> 字典序；重复导出顺序稳定
+              {t('足迹按层级 国→境外一级→省→市→县→乡镇→村→小区，同层级按 key 字典序；小区按 key 字典序；重复导出顺序稳定')}
             </dd>
           </div>
           <div>
-            <dt>文件命名</dt>
+            <dt>{t('文件命名')}</dt>
             <dd>
-              <code>{exportNameHint()}</code>（本地时间 <code>YYYYMMDD-HHmmss</code>；同一秒内重复导出自动追加 <code>-2</code>、<code>-3</code>… 不覆盖旧文件）
+              <code>{exportNameHint()}</code>{t('（本地时间 YYYYMMDD-HHmmss；同一秒内重复导出自动追加 -2、-3… 不覆盖旧文件）')}
             </dd>
           </div>
         </dl>
         <div className="dt-actions">
           <button type="button" className="btn primary" onClick={() => void onExport()} disabled={exporting}>
-            {exporting ? '正在生成…' : '导出 JSON 文件'}
+            {exporting ? t('正在生成…') : t('导出 JSON 文件')}
           </button>
-          {visitCount + xiaoquCount === 0 && <span className="dt-note">当前没有数据，将导出空备份（仍可再次导入）。</span>}
+          {visitCount + xiaoquCount === 0 && <span className="dt-note">{t('当前没有数据，将导出空备份（仍可再次导入）。')}</span>}
         </div>
         {exportResult && (
           <p className="dt-result is-ok" role="status">
-            ✓ 已导出 <b>{exportResult.filename}</b> · {exportResult.visitCount} 条足迹 · {exportResult.xiaoquCount} 个小区 ·{' '}
+            ✓ {t('已导出')} <b>{exportResult.filename}</b> · {exportResult.visitCount} {t('条足迹')} · {exportResult.xiaoquCount} {t('个小区')} ·{' '}
             {fmtBytes(exportResult.bytes)}
           </p>
         )}
         {exportError && (
           <p className="dt-result is-bad" role="alert">
-            导出失败：{exportError}
+            {t('导出失败：')}{exportError}
           </p>
         )}
       </div>
 
       {/* 导入 */}
-      <div className="dt-card" aria-label="导入数据">
+      <div className="dt-card" aria-label={t('导入数据')}>
         <div className="dt-card-head">
-          <h4>导入备份</h4>
-          <span className="dt-count">支持 v0 裸数组 / v1 / v2 / v3</span>
+          <h4>{t('导入备份')}</h4>
+          <span className="dt-count">{t('支持 v0 裸数组 / v1 / v2 / v3')}</span>
         </div>
 
-        <div className="dt-mode" role="radiogroup" aria-label="导入方式">
+        <div className="dt-mode" role="radiogroup" aria-label={t('导入方式')}>
           <button
             type="button"
             role="radio"
@@ -331,7 +330,7 @@ export default function DataTransferSection() {
               if (flow.phase !== 'idle') resetImport('merge');
             }}
           >
-            合并导入
+            {t('合并导入')}
           </button>
           <button
             type="button"
@@ -344,12 +343,12 @@ export default function DataTransferSection() {
               if (flow.phase !== 'idle') resetImport('replace');
             }}
           >
-            替换本机
+            {t('替换本机')}
           </button>
           <span className="dt-mode-hint">
             {mode === 'merge'
-              ? '保留本机现有记录；key 相同的记录以文件为准更新，不同 key 的新增，重复导入不会产生重复记录。'
-              : '用文件内容整体覆盖本机足迹与小区；文件里没有的本机记录会被移除（建议先导出当前数据）。'}
+              ? t('保留本机现有记录；key 相同的记录以文件为准更新，不同 key 的新增，重复导入不会产生重复记录。')
+              : t('用文件内容整体覆盖本机足迹与小区；文件里没有的本机记录会被移除（建议先导出当前数据）。')}
           </span>
         </div>
 
@@ -360,7 +359,7 @@ export default function DataTransferSection() {
             disabled={busy}
             onClick={() => fileRef.current?.click()}
           >
-            {flow.phase === 'idle' ? '选择 JSON 文件…' : '重新选择文件…'}
+            {flow.phase === 'idle' ? t('选择 JSON 文件…') : t('重新选择文件…')}
           </button>
           <input
             ref={fileRef}
@@ -373,14 +372,14 @@ export default function DataTransferSection() {
               if (f) void onPickFile(f);
             }}
           />
-          <span className="dt-note">单个文件最大 {fmtBytes(MAX_FILE_BYTES)}；选择后先解析校验并预览，确认后才会写入。</span>
+          <span className="dt-note">{t('单个文件最大 {max}；选择后先解析校验并预览，确认后才会写入。', { max: fmtBytes(MAX_FILE_BYTES) })}</span>
         </div>
 
         {flow.phase === 'working' && (
           <div className="st-progress dt-progress" role="status" aria-live="polite">
             <div className="st-progress-text">
               <span>
-                {flow.step || '处理中…'}
+                {flow.step || t('处理中…')}
                 {flow.fileName ? ` · ${flow.fileName}` : ''}
               </span>
               <span>{pct}%</span>
@@ -388,74 +387,73 @@ export default function DataTransferSection() {
             <div className="st-progress-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
               <i style={{ width: `${pct}%` }} />
             </div>
-            {flow.large && <p className="dt-note">文件较大，已分片校验，请稍候且不要关闭页面。</p>}
+            {flow.large && <p className="dt-note">{t('文件较大，已分片校验，请稍候且不要关闭页面。')}</p>}
           </div>
         )}
 
         {flow.phase === 'error' && (
           <div className="dt-error" role="alert">
-            <strong>{flow.errorTitle || '导入失败'}</strong>
+            <strong>{flow.errorTitle || t('导入失败')}</strong>
             <p>{flow.errorHint}</p>
             <ul className="dt-error-tips">
-              <li>确认文件来自「行迹」的「导出 JSON 文件」，或为包含 <code>visits</code> / <code>xiaoqu</code> 数组的旧版备份。</li>
-              <li>确认文件未被文本编辑器截断或改写扩展名。</li>
-              <li>本机数据未被修改；可重新选择文件或更换备份。</li>
+              <li>{t('确认文件来自「行迹」的「导出 JSON 文件」，或为包含 visits / xiaoqu 数组的旧版备份。')}</li>
+              <li>{t('确认文件未被文本编辑器截断或改写扩展名。')}</li>
+              <li>{t('本机数据未被修改；可重新选择文件或更换备份。')}</li>
             </ul>
             <div className="dt-actions">
               <button type="button" className="btn" onClick={() => resetImport()}>
-                重新选择文件
+                {t('重新选择文件')}
               </button>
             </div>
           </div>
         )}
 
         {flow.phase === 'preview' && parsed && preview && (
-          <div className="dt-preview" role="region" aria-label="导入预览">
+          <div className="dt-preview" role="region" aria-label={t('导入预览')}>
             <div className="dt-preview-head">
-              <strong>导入预览</strong>
+              <strong>{t('导入预览')}</strong>
               <span>
-                {flow.fileName} · {fmtBytes(flow.fileSize ?? 0)} · 原文件 v{parsed.version}
-                {parsed.legacy ? '（裸数组）' : ''}
+                {flow.fileName} · {fmtBytes(flow.fileSize ?? 0)} · {t('原文件 v{v}', { v: parsed.version })}
+                {parsed.legacy ? t('（裸数组）') : ''}
               </span>
             </div>
             <div className={'dt-integrity is-' + parsed.integrity}>
-              校验：{integrityLabel(parsed.integrity)}
+              {t('校验：')}{integrityLabel(parsed.integrity, t)}
             </div>
             {flow.large && (
               <p className="dt-note">
-                文件较大（{fmtBytes(flow.fileSize ?? 0)}，{parsed.inputVisits + parsed.inputXiaoqu} 条原始记录），已分片校验完成；确认导入时请勿关闭页面。
+                {t('文件较大（{size}，{n} 条原始记录），已分片校验完成；确认导入时请勿关闭页面。', { size: fmtBytes(flow.fileSize ?? 0), n: parsed.inputVisits + parsed.inputXiaoqu })}
               </p>
             )}
             {flow.large && (
               <p className="dt-note">
-                文件较大（{fmtBytes(flow.fileSize ?? 0)}，{parsed.inputVisits + parsed.inputXiaoqu} 条原始记录），已分片校验完成；确认导入时请勿关闭页面。
+                {t('文件较大（{size}，{n} 条原始记录），已分片校验完成；确认导入时请勿关闭页面。', { size: fmtBytes(flow.fileSize ?? 0), n: parsed.inputVisits + parsed.inputXiaoqu })}
               </p>
             )}
             <dl className="dt-preview-facts">
               <div>
-                <dt>文件记录</dt>
+                <dt>{t('文件记录')}</dt>
                 <dd>
-                  有效足迹 <b>{parsed.visitCount}</b> 条 · 小区 <b>{parsed.xiaoquCount}</b> 个
+                  {t('有效足迹')} <b>{parsed.visitCount}</b> {t('条')} · {t('小区')} <b>{parsed.xiaoquCount}</b> {t('个')}
                   {parsed.inputVisits + parsed.inputXiaoqu > parsed.visitCount + parsed.xiaoquCount
-                    ? `（原始共 ${parsed.inputVisits + parsed.inputXiaoqu} 条）`
+                    ? t('（原始共 {n} 条）', { n: parsed.inputVisits + parsed.inputXiaoqu })
                     : ''}
                 </dd>
               </div>
               <div>
-                <dt>无效 / 重复</dt>
+                <dt>{t('无效 / 重复')}</dt>
                 <dd>
-                  无效足迹 {parsed.skippedVisits} 条 · 无效小区 {parsed.skippedXiaoqu} 个 · 文件内重复 key{' '}
-                  {parsed.duplicateVisits + parsed.duplicateXiaoqu} 条
+                  {t('无效足迹 {v} 条 · 无效小区 {x} 个 · 文件内重复 key {d} 条', { v: parsed.skippedVisits, x: parsed.skippedXiaoqu, d: parsed.duplicateVisits + parsed.duplicateXiaoqu })}
                 </dd>
               </div>
               <div>
-                <dt>{flow.mode === 'merge' ? '合并变化' : '替换结果'}</dt>
+                <dt>{flow.mode === 'merge' ? t('合并变化') : t('替换结果')}</dt>
                 <dd>
-                  足迹：新增 {preview.visitsAdded} · 更新 {preview.visitsUpdated} · 未变化 {preview.visitsUnchanged}
-                  {flow.mode === 'replace' ? ` · 移除 ${preview.visitsRemoved}` : ''}
+                  {t('足迹：新增 {a} · 更新 {u} · 未变化 {s}', { a: preview.visitsAdded, u: preview.visitsUpdated, s: preview.visitsUnchanged })}
+                  {flow.mode === 'replace' ? ` · ${t('移除')} ${preview.visitsRemoved}` : ''}
                   <br />
-                  小区：新增 {preview.xiaoquAdded} · 更新 {preview.xiaoquUpdated} · 未变化 {preview.xiaoquUnchanged}
-                  {flow.mode === 'replace' ? ` · 移除 ${preview.xiaoquRemoved}` : ''}
+                  {t('小区：新增 {a} · 更新 {u} · 未变化 {s}', { a: preview.xiaoquAdded, u: preview.xiaoquUpdated, s: preview.xiaoquUnchanged })}
+                  {flow.mode === 'replace' ? ` · ${t('移除')} ${preview.xiaoquRemoved}` : ''}
                 </dd>
               </div>
             </dl>
@@ -463,13 +461,13 @@ export default function DataTransferSection() {
             {parsed.issues.length > 0 && (
               <div className="dt-issues">
                 <p className="dt-issues-title">
-                  无效记录原因（共 {parsed.skippedVisits + parsed.skippedXiaoqu} 条
-                  {parsed.skippedVisits + parsed.skippedXiaoqu > parsed.issues.length ? `，仅列前 ${MAX_ISSUE_SHOWN} 条` : ''}）：
+                  {t('无效记录原因（共 {n} 条', { n: parsed.skippedVisits + parsed.skippedXiaoqu })}
+                  {parsed.skippedVisits + parsed.skippedXiaoqu > parsed.issues.length ? t('，仅列前 {n} 条', { n: MAX_ISSUE_SHOWN }) : ''}）：
                 </p>
                 <ul>
                   {parsed.issues.slice(0, MAX_ISSUE_SHOWN).map((it, i) => (
                     <li key={i}>
-                      第 {it.index + 1} 条{it.kind === 'visit' ? '足迹' : '小区'}：{it.reason}
+                      {t('第 {n} 条{kind}：{reason}', { n: it.index + 1, kind: it.kind === 'visit' ? t('足迹') : t('小区'), reason: it.reason })}
                     </li>
                   ))}
                 </ul>
@@ -487,19 +485,18 @@ export default function DataTransferSection() {
             {parsed.visitCount + parsed.xiaoquCount === 0 && (
               <p className={'dt-notice' + (flow.mode === 'replace' ? ' is-bad' : '')}>
                 {flow.mode === 'replace'
-                  ? `文件里没有任何有效记录。确认替换会清空当前本机的 ${visitCount} 条足迹与 ${xiaoquCount} 个小区。`
-                  : '文件里没有任何可导入的有效记录，合并不会改动本机数据。'}
+                  ? t('文件里没有任何有效记录。确认替换会清空当前本机的 {v} 条足迹与 {x} 个小区。', { v: visitCount, x: xiaoquCount })
+                  : t('文件里没有任何可导入的有效记录，合并不会改动本机数据。')}
               </p>
             )}
             {flow.mode === 'merge' &&
               parsed.visitCount + parsed.xiaoquCount > 0 &&
               preview.visitsAdded + preview.visitsUpdated + preview.xiaoquAdded + preview.xiaoquUpdated === 0 && (
-                <p className="dt-notice">文件内容与本机完全一致，没有需要新增或更新的记录；重复导入不会产生重复项。</p>
+                <p className="dt-notice">{t('文件内容与本机完全一致，没有需要新增或更新的记录；重复导入不会产生重复项。')}</p>
               )}
             {flow.mode === 'replace' && visitCount + xiaoquCount > 0 && (
               <p className="dt-notice is-bad">
-                替换将覆盖当前本机的 {visitCount} 条足迹与 {xiaoquCount} 个小区；其中 {preview.visitsRemoved} 条足迹、
-                {preview.xiaoquRemoved} 个小区会因文件里没有而被移除。
+                {t('替换将覆盖当前本机的 {v} 条足迹与 {x} 个小区；其中 {rv} 条足迹、{rx} 个小区会因文件里没有而被移除。', { v: visitCount, x: xiaoquCount, rv: preview.visitsRemoved, rx: preview.xiaoquRemoved })}
               </p>
             )}
 
@@ -514,19 +511,19 @@ export default function DataTransferSection() {
                 title={
                   flow.mode === 'merge' &&
                   preview.visitsAdded + preview.visitsUpdated + preview.xiaoquAdded + preview.xiaoquUpdated === 0
-                    ? '没有需要新增或更新的内容'
+                    ? t('没有需要新增或更新的内容')
                     : undefined
                 }
                 onClick={() => void onConfirmImport()}
               >
                 {flow.mode === 'replace'
                   ? parsed.visitCount + parsed.xiaoquCount === 0
-                    ? '确认清空并替换'
-                    : '确认替换本机'
-                  : '确认合并导入'}
+                    ? t('确认清空并替换')
+                    : t('确认替换本机')
+                  : t('确认合并导入')}
               </button>
               <button type="button" className="btn" onClick={() => resetImport()}>
-                取消
+                {t('取消')}
               </button>
             </div>
           </div>
@@ -535,34 +532,34 @@ export default function DataTransferSection() {
         {flow.phase === 'done' && result && (
           <div className="dt-result-box" role="status">
             <p className="dt-result is-ok">
-              ✓ {result.mode === 'replace' ? '已用文件替换本机数据' : '合并导入完成'}（原文件 v{result.version}
-              {result.legacy ? ' 裸数组' : ''}，校验：{integrityLabel(result.integrity)}）
+              ✓ {result.mode === 'replace' ? t('已用文件替换本机数据') : t('合并导入完成')}{t('（原文件 v{v}', { v: result.version })}
+              {result.legacy ? t(' 裸数组') : ''}{t('，校验：')}{integrityLabel(result.integrity, t)}）
             </p>
             <ul className="dt-result-list">
               <li>
-                足迹：新增 <b>{result.visitsAdded}</b> · 更新 <b>{result.visitsUpdated}</b> · 未变化 <b>{result.visitsUnchanged}</b>
-                {result.mode === 'replace' ? ` · 移除 ${result.visitsRemoved}` : ''}
+                {t('足迹：新增')} <b>{result.visitsAdded}</b> · {t('更新')} <b>{result.visitsUpdated}</b> · {t('未变化')} <b>{result.visitsUnchanged}</b>
+                {result.mode === 'replace' ? ` · ${t('移除')} ${result.visitsRemoved}` : ''}
               </li>
               <li>
-                小区：新增 <b>{result.xiaoquAdded}</b> · 更新 <b>{result.xiaoquUpdated}</b> · 未变化 <b>{result.xiaoquUnchanged}</b>
-                {result.mode === 'replace' ? ` · 移除 ${result.xiaoquRemoved}` : ''}
+                {t('小区：新增')} <b>{result.xiaoquAdded}</b> · {t('更新')} <b>{result.xiaoquUpdated}</b> · {t('未变化')} <b>{result.xiaoquUnchanged}</b>
+                {result.mode === 'replace' ? ` · ${t('移除')} ${result.xiaoquRemoved}` : ''}
               </li>
               {result.skippedVisits + result.skippedXiaoqu > 0 && (
                 <li>
-                  跳过无效记录：足迹 {result.skippedVisits} 条 · 小区 {result.skippedXiaoqu} 个
+                  {t('跳过无效记录：足迹 {v} 条 · 小区 {x} 个', { v: result.skippedVisits, x: result.skippedXiaoqu })}
                 </li>
               )}
               {result.duplicateVisits + result.duplicateXiaoqu > 0 && (
-                <li>文件内重复 key：{result.duplicateVisits + result.duplicateXiaoqu} 条（已保留最后一条）</li>
+                <li>{t('文件内重复 key：{n} 条（已保留最后一条）', { n: result.duplicateVisits + result.duplicateXiaoqu })}</li>
               )}
             </ul>
             {result.issues.length > 0 && (
               <div className="dt-issues">
-                <p className="dt-issues-title">无效记录原因示例：</p>
+                <p className="dt-issues-title">{t('无效记录原因示例：')}</p>
                 <ul>
                   {result.issues.slice(0, 5).map((it, i) => (
                     <li key={i}>
-                      第 {it.index + 1} 条{it.kind === 'visit' ? '足迹' : '小区'}：{it.reason}
+                      {t('第 {n} 条{kind}：{reason}', { n: it.index + 1, kind: it.kind === 'visit' ? t('足迹') : t('小区'), reason: it.reason })}
                     </li>
                   ))}
                 </ul>
@@ -576,12 +573,12 @@ export default function DataTransferSection() {
               </ul>
             )}
             <p className="dt-note">
-              当前本机：{Object.keys(useTrips.getState().visits).length} 条足迹 · {Object.keys(useTrips.getState().xiaoqu).length} 个小区。
-              {result.mode === 'merge' ? '再次导入同一文件时全部记录会显示为「未变化」，不会重复添加。' : '可随时再次导入其他备份替换。'}
+              {t('当前本机：{v} 条足迹 · {x} 个小区。', { v: Object.keys(useTrips.getState().visits).length, x: Object.keys(useTrips.getState().xiaoqu).length })}
+              {result.mode === 'merge' ? t('再次导入同一文件时全部记录会显示为「未变化」，不会重复添加。') : t('可随时再次导入其他备份替换。')}
             </p>
             <div className="dt-actions">
               <button type="button" className="btn" onClick={() => resetImport()}>
-                继续导入 / 返回
+                {t('继续导入 / 返回')}
               </button>
             </div>
           </div>

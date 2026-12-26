@@ -7,10 +7,14 @@ import { createSafeJSONStorage } from './safeStorage';
  * 即改即存、即改即用；缺失或非法字段自动回落到默认值。
  */
 
+import type { Language } from './i18n';
+
 export type BasemapId = 'positron' | 'liberty' | 'bright' | 'paper';
 export type HomeView = 'world' | 'china';
 
 export interface Settings {
+  /** 界面语言：默认简体中文，缺少译文时回退中文 */
+  language: Language;
   /** 底图样式 */
   basemap: BasemapId;
   /** 启动时进入的视图（下次打开生效） */
@@ -32,6 +36,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
+  language: 'zh',
   basemap: 'positron',
   homeView: 'world',
   sealAnimation: true,
@@ -71,6 +76,7 @@ export function localDateKey(d: Date = new Date()): string {
 function sanitizeSettings(raw: unknown): Settings {
   const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   return {
+    language: r.language === 'en' || r.language === 'zh' ? r.language : DEFAULT_SETTINGS.language,
     basemap: BASEMAP_IDS.includes(r.basemap as BasemapId) ? (r.basemap as BasemapId) : DEFAULT_SETTINGS.basemap,
     homeView: r.homeView === 'china' || r.homeView === 'world' ? r.homeView : DEFAULT_SETTINGS.homeView,
     sealAnimation: typeof r.sealAnimation === 'boolean' ? r.sealAnimation : DEFAULT_SETTINGS.sealAnimation,
@@ -105,10 +111,10 @@ export const useSettings = create<SettingsState>()(
     }),
     {
       name: 'xingji.settings.v1',
-      version: 2,
+      version: 3,
       storage: createSafeJSONStorage<SettingsState>() as never,
       partialize: (s) => ({ settings: s.settings }),
-      // v1 → v2：按天更新保留原开关，旧 interval 字段由 sanitize 丢弃；其余偏好原样保留
+      // v1 → v2 → v3：v3 增 language（缺失回落 zh）；旧 interval 字段由 sanitize 丢弃；其余偏好原样保留
       migrate: (persisted) => persisted as { settings: Settings },
       merge: (persisted, current) => ({
         ...current,

@@ -13,7 +13,7 @@ import {
 import { fullPathOf, nameOf, useRegistryVersion } from '../lib/registry';
 import { stampAt, useBootStore, useTrips, useUI } from '../lib/store';
 import { useSettings } from '../lib/settings';
-import { xiaoquSubtitle } from '../lib/xiaoqu';
+import { useT, useLang, localizeName, localeTag } from '../lib/i18n';
 import RegionIntro from './RegionIntro';
 
 interface Row {
@@ -36,9 +36,10 @@ function countVillages(streets: Array<[string, string, Array<[string, string]>]>
 }
 
 function StampButton({ row, lit }: { row: Row; lit: boolean }) {
+  const t = useT();
   const exact = useTrips((s) => !!s.visits[row.key]);
   const cls = exact ? ' is-exact' : lit ? ' is-inherit' : '';
-  const title = exact ? '已盖章，点击撤销' : lit ? '因上下级足迹点亮；点击盖章' : '盖章 · 标记到访';
+  const title = exact ? t('已盖章，点击撤销') : lit ? t('因上下级足迹点亮；点击盖章') : t('盖章 · 标记到访');
   return (
     <button
       type="button"
@@ -59,6 +60,8 @@ function StampButton({ row, lit }: { row: Row; lit: boolean }) {
 }
 
 export default function Explorer() {
+  const t = useT();
+  const lang = useLang();
   const meta = useBootStore((s) => s.meta)!;
   const provinces = useBootStore((s) => s.provinces);
   const world = useBootStore((s) => s.world);
@@ -115,12 +118,18 @@ export default function Explorer() {
       const byContinent = new Map<string, Row[]>();
       for (const c of world) {
         const key = 'c:' + c.iso3;
-        const row: Row = { key, name: c.zh, sub: c.en, level: 'country', canDrill: c.iso3 === 'CHN' || (admin1Index[c.iso3] ?? 0) > 0 };
+        const row: Row = {
+          key,
+          name: localizeName(lang, c.zh, c.en, c.zh),
+          sub: lang === 'en' ? undefined : c.en,
+          level: 'country',
+          canDrill: c.iso3 === 'CHN' || (admin1Index[c.iso3] ?? 0) > 0,
+        };
         if (!byContinent.has(c.continent)) byContinent.set(c.continent, []);
         byContinent.get(c.continent)!.push(row);
       }
       groups = [...byContinent.entries()].map(([title, rows]) => ({ title, rows }));
-      unitLabel = '个国家和地区';
+      unitLabel = t('个国家和地区');
     } else if (lastKey === CHINA) {
       groups = [
         {
@@ -128,14 +137,14 @@ export default function Explorer() {
             key: 'p:' + p.code,
             name: p.name,
             sub: p.muni
-              ? `${p.counts.areas} 区县 · ${p.counts.villages.toLocaleString('zh-CN')} 村社`
-              : `${p.counts.cities} 地市 · ${p.counts.areas} 区县 · ${p.counts.villages.toLocaleString('zh-CN')} 村社`,
+              ? t('{a} 区县 · {v} 村社', { a: p.counts.areas, v: p.counts.villages.toLocaleString(localeTag(lang)) })
+              : t('{c} 地市 · {a} 区县 · {v} 村社', { c: p.counts.cities, a: p.counts.areas, v: p.counts.villages.toLocaleString(localeTag(lang)) }),
             level: 'province' as Level,
             canDrill: true,
           })),
         },
       ];
-      unitLabel = '个省级行政区';
+      unitLabel = t('个省级行政区');
     } else if (isNonCnCountry) {
       if (admin1State.loading) loading = true;
       else if (admin1State.error) error = true;
@@ -146,20 +155,20 @@ export default function Explorer() {
               const k = String(f.properties.k);
               const n = String(f.properties.n ?? '');
               const e = typeof f.properties.e === 'string' && f.properties.e !== n ? f.properties.e : undefined;
-              return { key: k, name: n, sub: e, level: 'region' as Level, canDrill: false };
+              return { key: k, name: localizeName(lang, n, e, n), sub: lang === 'en' ? undefined : e, level: 'region' as Level, canDrill: false };
             }),
           },
         ];
-        unitLabel = '个一级行政区';
-        hint = '境外一级行政区边界来自 Natural Earth Admin-1（部分国家 / 地区有收录）：可盖章并点亮所属国家，地图按区划着色；点击列表或地图区域查看详情。';
+        unitLabel = t('个一级行政区');
+        hint = t('境外一级行政区边界来自 Natural Earth Admin-1（部分国家 / 地区有收录）：可盖章并点亮所属国家，地图按区划着色；点击列表或地图区域查看详情。');
       } else {
         groups = [
           {
-            rows: [{ key: lastKey!, name: nameOf(lastKey!), sub: '国家级打卡 · 暂无下级区划数据', level: 'country', canDrill: false }],
+            rows: [{ key: lastKey!, name: localizeName(lang, world.find((c) => c.iso3 === lastKey!.slice(2))?.zh ?? nameOf(lastKey!), world.find((c) => c.iso3 === lastKey!.slice(2))?.en, nameOf(lastKey!)), sub: lang === 'en' ? undefined : t('国家级打卡 · 暂无下级区划数据'), level: 'country', canDrill: false }],
           },
         ];
-        hint = '该国家 / 地区暂未收录下级行政区划；可直接盖章。中国境内可一路下钻到乡镇、村与小区。';
-        unitLabel = '个国家';
+        hint = t('该国家 / 地区暂未收录下级行政区划；可直接盖章。中国境内可一路下钻到乡镇、村与小区。');
+        unitLabel = t('个国家');
       }
     } else if (lvl === 'province') {
       if (isMuni) {
@@ -172,13 +181,13 @@ export default function Explorer() {
               rows: areas.map((a) => ({
                 key: 'a:' + a.k,
                 name: a.n,
-                sub: `${a.s?.length ?? 0} 街道 · ${countVillages(a.s)} 村社`,
+                sub: t('{s} 街道 · {v} 村社', { s: a.s?.length ?? 0, v: countVillages(a.s) }),
                 level: 'county' as Level,
                 canDrill: !!(a.s && a.s.length),
               })),
             },
           ];
-          unitLabel = '个区县';
+          unitLabel = t('个区县');
         }
       } else {
         if (citiesState.loading) loading = true;
@@ -192,14 +201,14 @@ export default function Explorer() {
                 name: c.name,
                 sub:
                   c.counts.areas > 0
-                    ? `${c.counts.areas} 区县 · ${c.counts.villages.toLocaleString('zh-CN')} 村社`
-                    : `${c.counts.streets} 乡镇 · ${c.counts.villages.toLocaleString('zh-CN')} 村社`,
+                    ? t('{a} 区县 · {v} 村社', { a: c.counts.areas, v: c.counts.villages.toLocaleString(localeTag(lang)) })
+                    : t('{s} 乡镇 · {v} 村社', { s: c.counts.streets, v: c.counts.villages.toLocaleString(localeTag(lang)) }),
                 level: 'city' as Level,
                 canDrill: true,
               })),
             },
           ];
-          unitLabel = '个地市';
+          unitLabel = t('个地市');
         }
       }
     } else if (lvl === 'town') {
@@ -229,7 +238,7 @@ export default function Explorer() {
             })),
           },
         ];
-        unitLabel = '个村 / 社区';
+        unitLabel = t('个村 / 社区');
       }
     } else if (lvl === 'village' || lvl === 'xiaoqu') {
       // 村 / 社区 → 本地自录的小区列表
@@ -243,14 +252,20 @@ export default function Explorer() {
               rows: list.map((q) => ({
                 key: q.key,
                 name: q.name,
-                sub: xiaoquSubtitle(q) || undefined,
+                sub: [
+                  q.category ? t(q.category) : '',
+                  q.builtYear ? t('{y} 年建', { y: q.builtYear }) : '',
+                  q.households ? t('{n} 户', { n: q.households.toLocaleString(localeTag(lang)) }) : '',
+                ]
+                  .filter(Boolean)
+                  .join(' · ') || q.address || undefined,
                 level: 'xiaoqu' as Level,
                 canDrill: false,
               })),
             },
           ]
         : [];
-      unitLabel = '个小区';
+      unitLabel = t('个小区');
     } else if (lvl === 'city' || lvl === 'county') {
       if (chunkState.loading) loading = true;
       else if (chunkState.error) error = true;
@@ -263,26 +278,26 @@ export default function Explorer() {
                 rows: (chunk.s ?? []).map(([sfx, name, villages]) => ({
                   key: 's:' + code + '00' + sfx,
                   name,
-                  sub: `${villages.length} 村社`,
+                  sub: t('{v} 村社', { v: villages.length }),
                   level: 'town' as Level,
                   canDrill: villages.length > 0,
                 })),
               },
             ];
-            unitLabel = '个乡镇 / 街道';
+            unitLabel = t('个乡镇 / 街道');
           } else {
             groups = [
               {
                 rows: (chunk.areas ?? []).map((a) => ({
                   key: 'a:' + a.k,
                   name: a.n,
-                  sub: `${a.s?.length ?? 0} 街道 · ${countVillages(a.s)} 村社`,
+                  sub: t('{s} 街道 · {v} 村社', { s: a.s?.length ?? 0, v: countVillages(a.s) }),
                   level: 'county' as Level,
                   canDrill: !!(a.s && a.s.length),
                 })),
               },
             ];
-            unitLabel = '个区县';
+            unitLabel = t('个区县');
           }
         } else {
           const area = chunk.areas?.find((a) => a.k === code);
@@ -297,7 +312,7 @@ export default function Explorer() {
               })),
             },
           ];
-          unitLabel = '个乡镇 / 街道';
+          unitLabel = t('个乡镇 / 街道');
         }
       }
     }
@@ -315,23 +330,28 @@ export default function Explorer() {
 
     const total = groups.reduce((s, g) => s + g.rows.length, 0);
     if (total === 0 && !loading && !error && !isNonCnCountry && lvl && (lvl === 'county' || lvl === 'town')) {
-      hint = '该节点暂无下级名录。';
+      hint = t('该节点暂无下级名录。');
     }
     return { groups, loading, error, hint, unitLabel };
-  }, [lvl, lastKey, isNonCnCountry, isMuni, provinces, world, citiesState, chunkState, admin1State, admin1Index, special, code, xiaoqu, pinVisited, lit]);
+  }, [lvl, lastKey, isNonCnCountry, isMuni, provinces, world, citiesState, chunkState, admin1State, admin1Index, special, code, xiaoqu, pinVisited, lit, t, lang]);
 
   // 面包屑
   const crumbs = useMemo(() => {
-    const out: Array<{ label: string; keys: string[]; last: boolean }> = [{ label: '世界', keys: [], last: ctx.length === 0 }];
+    const out: Array<{ label: string; keys: string[]; last: boolean }> = [{ label: t('世界'), keys: [], last: ctx.length === 0 }];
     const looksChinese = ctx.length > 0 && ctx[0] !== CHINA && ctx[0].startsWith('p:');
-    if (looksChinese) out.push({ label: '中国', keys: [CHINA], last: false });
+    if (looksChinese) out.push({ label: t('中国'), keys: [CHINA], last: false });
     ctx.forEach((k, i) => {
-      const label = k === CHINA ? '中国' : nameOf(k);
+      let label = nameOf(k);
+      if (k === CHINA) label = t('中国');
+      else if (k.startsWith('c:')) {
+        const c = world.find((w) => w.iso3 === k.slice(2));
+        if (c) label = localizeName(lang, c.zh, c.en, label);
+      }
       out.push({ label, keys: ctx.slice(0, i + 1), last: i === ctx.length - 1 });
     });
     if (out.length > 1) out[out.length - 1].last = true;
     return out;
-  }, [ctx, regV]);
+  }, [ctx, regV, t, lang, world]);
 
   const total = groups.reduce((s, g) => s + g.rows.length, 0);
   const litCount = groups.reduce((s, g) => s + g.rows.filter((r) => lit.has(r.key)).length, 0);
@@ -348,7 +368,7 @@ export default function Explorer() {
 
   return (
     <div className="explorer">
-      <nav className="crumbs" aria-label="层级路径">
+      <nav className="crumbs" aria-label={t('层级路径')}>
         {crumbs.map((c, i) => (
           <span key={i} className="crumb-item">
             <button
@@ -373,9 +393,9 @@ export default function Explorer() {
         <div className="explore-head">
           <span>
             {total > 0 ? `${total} ${unitLabel}` : ''}
-            {total > 0 && litCount > 0 ? ` · 已点亮 ${litCount}` : ''}
+            {total > 0 && litCount > 0 ? ` · ${t('已点亮')} ${litCount}` : ''}
           </span>
-          <span className="explore-level">{lvl && !isNonCnCountry ? (isDirectoryList ? '名录级' : lvl === 'country' ? '' : '面数据') : ''}</span>
+          <span className="explore-level">{lvl && !isNonCnCountry ? (isDirectoryList ? t('名录级') : lvl === 'country' ? '' : t('面数据')) : ''}</span>
         </div>
       )}
 
@@ -396,9 +416,9 @@ export default function Explorer() {
 
       {error && (
         <div className="load-error">
-          <p>目录数据加载失败。</p>
+          <p>{t('目录数据加载失败。')}</p>
           <button type="button" className="btn" onClick={() => window.location.reload()}>
-            重新加载
+            {t('重新加载')}
           </button>
         </div>
       )}
@@ -406,9 +426,9 @@ export default function Explorer() {
       {/* 村 / 社区上下文：小区录入入口 */}
       {villageCtxCode && !loading && !error && total > 0 && (
         <div className="xq-tools">
-          <span className="xq-tools-text">以下小区由本地录入 · 仅保存在这台电脑</span>
+          <span className="xq-tools-text">{t('以下小区由本地录入 · 仅保存在这台电脑')}</span>
           <button type="button" className="btn sm xq-add" onClick={() => openXiaoquDialog(villageCtxCode)}>
-            ＋ 新增小区
+            ＋ {t('新增小区')}
           </button>
         </div>
       )}
@@ -417,23 +437,23 @@ export default function Explorer() {
         <div className="groups">
           {groups.map((g, gi) => (
             <section key={gi}>
-              {g.title && <h4 className="group-title">{g.title}</h4>}
+              {g.title && <h4 className="group-title">{t(g.title)}</h4>}
               <ul className="rows">
                 {g.rows.map((r) => {
                   const isSelected = selectedKey === r.key;
                   const isLit = lit.has(r.key);
                   const directory = r.level === 'town' || r.level === 'village';
-                  const tag = r.level === 'xiaoqu' ? '小区' : directory ? '名录' : '';
+                  const tag = r.level === 'xiaoqu' ? t('小区') : directory ? t('名录') : '';
                   return (
                     <li key={r.key} className={'row' + (isSelected ? ' is-selected' : '') + (isLit ? ' is-lit' : '')}>
-                      <button type="button" className="row-main" onClick={() => openRow(r)} title={r.canDrill ? '进入下一级' : '查看详情'}>
+                      <button type="button" className="row-main" onClick={() => openRow(r)} title={r.canDrill ? t('进入下一级') : t('查看详情')}>
                         <span className="row-name">{r.name}</span>
                         {r.sub && <span className="row-sub">{r.sub}</span>}
                       </button>
                       {tag && (
                         <span
                           className={'grain-tag' + (r.level === 'xiaoqu' ? ' is-xiaoqu' : '')}
-                          title={r.level === 'xiaoqu' ? '小区：挂在村 / 社区下的本地自录名录级记录' : '名录级数据：可盖章与统计，不绘制边界'}
+                          title={r.level === 'xiaoqu' ? t('小区：挂在村 / 社区下的本地自录名录级记录') : t('名录级数据：可盖章与统计，不绘制边界')}
                         >
                           {tag}
                         </span>
@@ -452,27 +472,27 @@ export default function Explorer() {
       {villageCtxCode && !loading && !error && total === 0 && (
         <div className="xq-empty">
           <div className="xq-empty-seal" aria-hidden="true">
-            小 区
+            {t('小 区')}
           </div>
-          <h3>「{villageName}」还没有小区记录</h3>
+          <h3>{t('「{name}」还没有小区记录', { name: villageName })}</h3>
           <p>
-            小区是挂在村 / 社区之下的<strong>本地自录</strong>条目：填写名称与基础字段后即可盖章，并自动上卷点亮所属村 / 社区及各级区划。
+            {t('小区是挂在村 / 社区之下的')}<strong>{t('本地自录')}</strong>{t('条目：填写名称与基础字段后即可盖章，并自动上卷点亮所属村 / 社区及各级区划。')}
           </p>
           <button type="button" className="btn primary" onClick={() => openXiaoquDialog(villageCtxCode)}>
-            ＋ 录入第一个小区
+            ＋ {t('录入第一个小区')}
           </button>
         </div>
       )}
 
       {isXiaoquList && !loading && !error && total > 0 && (
         <p className="grain-note">
-          小区为<strong>本地自录</strong>的名录级记录：可盖章并上卷统计到所属村 / 社区及上级区划，地图不绘制边界；名称、类别、建成年份、户数等字段仅保存在本机。
+          {t('小区为')}<strong>{t('本地自录')}</strong>{t('的名录级记录：可盖章并上卷统计到所属村 / 社区及上级区划，地图不绘制边界；名称、类别、建成年份、户数等字段仅保存在本机。')}
         </p>
       )}
 
       {isDirectoryList && !isXiaoquList && !loading && !error && total > 0 && (
         <p className="grain-note">
-          乡镇 / 街道与村 / 社区为<strong>名录级</strong>数据：可逐级盖章并上卷统计到所属区县。已内置边界包的区县（当前为杭州市域）会在区县及以下叠加乡镇界 / 村界（村界为村点生成的示意界，可在右上角图层开关切换）；其余区县仅定位到区县一层。进入村 / 社区后还可继续录入小区。
+          {t('乡镇 / 街道与村 / 社区为')}<strong>{t('名录级')}</strong>{t('数据：可逐级盖章并上卷统计到所属区县。已内置边界包的区县（当前为杭州市域）会在区县及以下叠加乡镇界 / 村界（村界为村点生成的示意界，可在右上角图层开关切换）；其余区县仅定位到区县一层。进入村 / 社区后还可继续录入小区。')}
         </p>
       )}
     </div>

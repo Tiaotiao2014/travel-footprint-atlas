@@ -155,6 +155,18 @@ interface RegionIntro {
 - **拾取与选中**：地图点击优先逐层查询 `village-bounds-fill` → `town-bounds-fill` → 主图层（区县填充），命中后写入 `selectedKey`，卡片展示村 / 乡名称、路径、盖章与日期备注；全部继承既有三态盖章、上卷统计与年份备注逻辑。
 - **界面文案**：探索页底部说明同步改为「已内置边界包的区县（当前为杭州市域）叠加乡镇界 / 村界；其余区县仅定位到区县一层」；乡镇 / 村详情 hint 更新为「边界按区县叠加」。
 
+### 3.3.1 界面语言（i18n）
+
+- **设置项**：`settings.language: 'zh' | 'en'`（默认 `zh`，随 `xingji.settings.v1` 持久化；版本 v3，旧存档缺字段回落 `zh`）。设置页首段「界面语言 / Language」单选，切换只更新设置状态、不卸载页面或弹窗，因此上下文、选中项、输入内容保持不变。
+- **机制**：`src/lib/i18n.ts` 提供 `translate(lang, zh, vars)` / `t()` / `useT()` / `useLang()` / `localizeName()` / `localeTag()`；英文词表 `src/lib/locales/en.ts` 以简体中文源文案为 key，缺 key 直接返回中文源文案（默认语言回退）。组件通过 `useT()` 订阅语言设置，切换后同步重渲染全部文案、按钮、提示、列表、aria/title 与日期/数字格式。
+- **名称与地图**：国家名称使用 `world/countries.json` 的 `zh/en`；境外一级用 `n/e`；聚落 / 湖泊 / 国家标注用 `n/e`（缺 `e` 回退 `zh`）；`MapView` 在 `language` 变化或底图重载时更新标注层 `text-field` 表达式（英文 `coalesce(get e, get n)`，中文 `get n`），不重建地图。中文省 / 市 / 县 / 乡镇 / 村与地域介绍正文、POI 名称为数据内容，缺少英文译文时按默认中文回退。
+
+### 3.3.1 界面语言（i18n）
+
+- **设置项**：`settings.language: 'zh' | 'en'`（默认 `zh`，随 `xingji.settings.v1` 持久化；版本 v3，旧存档缺字段回落 `zh`）。设置页首段「界面语言 / Language」单选，切换只更新设置状态、不卸载页面或弹窗，因此上下文、选中项、输入内容保持不变。
+- **机制**：`src/lib/i18n.ts` 提供 `translate(lang, zh, vars)` / `t()` / `useT()` / `useLang()` / `localizeName()` / `localeTag()`；英文词表 `src/lib/locales/en.ts` 以简体中文源文案为 key，缺 key 直接返回中文源文案（默认语言回退）。组件通过 `useT()` 订阅语言设置，切换后同步重渲染全部文案、按钮、提示、列表、aria/title 与日期/数字格式。
+- **名称与地图**：国家名称使用 `world/countries.json` 的 `zh/en`；境外一级用 `n/e`；聚落 / 湖泊 / 国家标注用 `n/e`（缺 `e` 回退 `zh`）；`MapView` 在 `language` 变化或底图重载时更新标注层 `text-field` 表达式（英文 `coalesce(get e, get n)`，中文 `get n`），不重建地图。中文省 / 市 / 县 / 乡镇 / 村与地域介绍正文、POI 名称为数据内容，缺少英文译文时按默认中文回退。
+
 ### 3.4 境外一级行政区（Admin-1）
 
 - **数据**：Natural Earth 10m `ne_10m_admin_1_states_provinces`（4,596 要素，251 个 adm0 代码），筛出与项目 `world/countries.json` 对应的 229 国 **4,442** 个一级行政区（排除中国及已并入中国的台港澳），DP 抽稀（tol 0.0025°、minArea 0.00005、4 位小数），输出 `public/data/world-admin1/{ISO3}.json` 与 `index.json`（ISO3 → 要素数），合计 13.7 MB。要素属性：`k`（`r:ISO3:code`）、`n`（中文名，`name_zh` 优先）、`e`（英文名，非中文时）、`t`（类型）、`lr`（labelrank）、`px/py`（Natural Earth 标注点经纬度）。

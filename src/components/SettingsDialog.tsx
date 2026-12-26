@@ -21,6 +21,7 @@ import {
 } from '../lib/offline';
 import { useUI } from '../lib/store';
 import DataTransferSection from './DataTransferSection';
+import { LANGUAGES, useT, useLang, localeTag } from '../lib/i18n';
 
 function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
@@ -54,15 +55,17 @@ const DETAILS: Array<[OfflineDetail, string]> = [
   ['fine', '细致'],
 ];
 
-function fmtTime(ts: number | null): string {
+function fmtTime(ts: number | null, locale = 'zh-CN'): string {
   if (!ts) return '—';
   const d = new Date(ts);
   const date = `${d.getMonth() + 1}/${d.getDate()}`;
-  const time = d.toLocaleTimeString('zh-CN', { hour12: false });
+  const time = d.toLocaleTimeString(locale, { hour12: false });
   return `${date} ${time}`;
 }
 
 export default function SettingsDialog() {
+  const t = useT();
+  const lang = useLang();
   const open = useUI((s) => s.settingsOpen);
   const close = useUI((s) => s.closeSettings);
   const showToast = useUI((s) => s.showToast);
@@ -126,31 +129,31 @@ export default function SettingsDialog() {
 
   const today = localDateKey();
   const doneToday = settings.refreshLastDate === today;
-  const timeText = (ts: number | null) => (ts ? new Date(ts).toLocaleTimeString('zh-CN', { hour12: false }) : '—');
+  const timeText = (ts: number | null) => (ts ? new Date(ts).toLocaleTimeString(localeTag(lang), { hour12: false }) : '—');
   const refreshConfig = settings.refreshEnabled
-    ? `当前配置：已开启 · 每天最多自动检查并下载一次新地图或更新数据${online ? '' : ' · 当前离线，联网后检查'}`
-    : '当前配置：已关闭，不会自动检查更新';
+    ? t('当前配置：已开启 · 每天最多自动检查并下载一次新地图或更新数据') + (online ? '' : t(' · 当前离线，联网后检查'))
+    : t('当前配置：已关闭，不会自动检查更新');
   const refreshSub = settings.refreshEnabled
     ? doneToday
-      ? `今日已执行（${timeText(settings.refreshLastAt)}）· 当天再次联网不重复，明天再检查`
+      ? t('今日已执行（{time}）· 当天再次联网不重复，明天再检查', { time: timeText(settings.refreshLastAt) })
       : online
-        ? '今日尚未检查：联网后将自动检查并下载一次'
-        : '当前离线，暂不检查；恢复联网后若今日未执行则自动检查'
-    : '开启后每天最多执行一次，避免频繁下载（区划调整频率较低）';
+        ? t('今日尚未检查：联网后将自动检查并下载一次')
+        : t('当前离线，暂不检查；恢复联网后若今日未执行则自动检查')
+    : t('开启后每天最多执行一次，避免频繁下载（区划调整频率较低）');
 
   const isDefault = (Object.keys(DEFAULT_SETTINGS) as Array<keyof Settings>).every((k) => settings[k] === DEFAULT_SETTINGS[k]);
 
   const reset = () => {
     resetSettings();
     setFlash((n) => n + 1);
-    showToast({ kind: 'info', title: '已恢复默认设置' });
+    showToast({ kind: 'info', title: t('已恢复默认设置') });
   };
 
   const onDeletePack = async () => {
-    if (!window.confirm('删除已下载的离线底图缓存？删除后离线状态下将无法浏览底图。')) return;
+    if (!window.confirm(t('删除已下载的离线底图缓存？删除后离线状态下将无法浏览底图。'))) return;
     await deleteOfflinePack();
     setFlash((n) => n + 1);
-    showToast({ kind: 'info', title: '已删除离线底图缓存' });
+    showToast({ kind: 'info', title: t('已删除离线底图缓存') });
   };
 
   const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
@@ -170,21 +173,46 @@ export default function SettingsDialog() {
         tabIndex={-1}
         ref={dialogRef}
       >
-        <p className="eyebrow">Preferences · 偏好设置</p>
+        <p className="eyebrow">{t('Preferences · 偏好设置')}</p>
         <h2 id="st-title" className="xq-title">
-          设置
+          {t('设置')}
         </h2>
         <p className="xq-belong">
-          仅保存在这台电脑
-          <span className="xq-belong-tag">即改即生效</span>
+          {t('仅保存在这台电脑')}
+          <span className="xq-belong-tag">{t('即改即生效')}</span>
         </p>
+
+        <section className="st-section" aria-labelledby="st-lang-title">
+          <div className="st-head">
+            <h3 id="st-lang-title">{t('界面语言')}</h3>
+            <p>{t('切换后全部界面文案、按钮、提示、列表与国家名称立即更新；缺少译文的条目回退为简体中文。当前页面与选择状态保持不变。')}</p>
+          </div>
+          <div className="st-seg st-lang-seg" role="radiogroup" aria-label={t('界面语言')}>
+            {LANGUAGES.map((l) => {
+              const on = settings.language === l.id;
+              return (
+                <button
+                  key={l.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  className={'st-seg-btn' + (on ? ' is-on' : '')}
+                  onClick={() => change('language', l.id)}
+                  lang={l.id === 'zh' ? 'zh-CN' : 'en'}
+                >
+                  {l.native}
+                </button>
+              );
+            })}
+          </div>
+        </section>
 
         <section className="st-section" aria-labelledby="st-basemap-title">
           <div className="st-head">
-            <h3 id="st-basemap-title">底图样式</h3>
-            <p>切换后地图当即重绘；足迹着色、盖章与搜索不受影响。</p>
+            <h3 id="st-basemap-title">{t('底图样式')}</h3>
+            <p>{t('切换后地图当即重绘；足迹着色、盖章与搜索不受影响。')}</p>
           </div>
-          <div className="st-basemaps" role="radiogroup" aria-label="底图样式">
+          <div className="st-basemaps" role="radiogroup" aria-label={t('底图样式')}>
             {BASEMAP_OPTIONS.map((o) => {
               const on = settings.basemap === o.id;
               return (
@@ -197,27 +225,27 @@ export default function SettingsDialog() {
                   onClick={() => change('basemap', o.id)}
                 >
                   <span className="st-bm-name">
-                    {o.name}
+                    {t(o.name)}
                     {on && (
                       <i className="st-check" aria-hidden="true">
                         ✓
                       </i>
                     )}
                   </span>
-                  <span className="st-bm-desc">{o.desc}</span>
+                  <span className="st-bm-desc">{t(o.desc)}</span>
                 </button>
               );
             })}
           </div>
         </section>
 
-        <section className="st-section" aria-label="浏览与显示">
+        <section className="st-section" aria-label={t('浏览与显示')}>
           <div className="st-row">
             <div className="st-head">
-              <h3>启动视图</h3>
-              <p>下次打开「行迹」时首先进入的视图。</p>
+              <h3>{t('启动视图')}</h3>
+              <p>{t('下次打开「行迹」时首先进入的视图。')}</p>
             </div>
-            <div className="st-seg" role="radiogroup" aria-label="启动视图">
+            <div className="st-seg" role="radiogroup" aria-label={t('启动视图')}>
               {HOME_VIEWS.map(([id, label]) => {
                 const on = settings.homeView === id;
                 return (
@@ -229,7 +257,7 @@ export default function SettingsDialog() {
                     className={'st-seg-btn' + (on ? ' is-on' : '')}
                     onClick={() => change('homeView', id)}
                   >
-                    {label}
+                    {t(label)}
                   </button>
                 );
               })}
@@ -238,58 +266,58 @@ export default function SettingsDialog() {
 
           <div className="st-row">
             <div className="st-head">
-              <h3>已点亮项置顶</h3>
-              <p>每一级列表中，把已盖章或已因上下级足迹点亮的条目排到最前。</p>
+              <h3>{t('已点亮项置顶')}</h3>
+              <p>{t('每一级列表中，把已盖章或已因上下级足迹点亮的条目排到最前。')}</p>
             </div>
-            <Switch checked={settings.pinVisited} onChange={(v) => change('pinVisited', v)} label="已点亮项置顶" />
+            <Switch checked={settings.pinVisited} onChange={(v) => change('pinVisited', v)} label={t('已点亮项置顶')} />
           </div>
 
           <div className="st-row">
             <div className="st-head">
-              <h3>盖章印章动效</h3>
-              <p>关闭后盖章只显示顶部简洁提示，不再播放压印动画。</p>
+              <h3>{t('盖章印章动效')}</h3>
+              <p>{t('关闭后盖章只显示顶部简洁提示，不再播放压印动画。')}</p>
             </div>
-            <Switch checked={settings.sealAnimation} onChange={(v) => change('sealAnimation', v)} label="盖章印章动效" />
+            <Switch checked={settings.sealAnimation} onChange={(v) => change('sealAnimation', v)} label={t('盖章印章动效')} />
           </div>
 
           <div className="st-row">
             <div className="st-head">
-              <h3>区划边界叠加</h3>
-              <p>进入区县及以下时，在地图上叠加乡镇 / 街道与村 / 社区边界（当前内置杭州市域；村界由村点生成示意界）；也可在地图右上角图层开关随时切换。</p>
+              <h3>{t('区划边界叠加')}</h3>
+              <p>{t('进入区县及以下时，在地图上叠加乡镇 / 街道与村 / 社区边界（当前内置杭州市域；村界由村点生成示意界）；也可在地图右上角图层开关随时切换。')}</p>
             </div>
-            <div className="st-toggle-pair" role="group" aria-label="区划边界叠加">
+            <div className="st-toggle-pair" role="group" aria-label={t('区划边界叠加')}>
               <button
                 type="button"
                 role="switch"
                 aria-checked={settings.showTowns}
-                aria-label="显示乡镇 / 街道边界"
+                aria-label={t('显示乡镇 / 街道边界')}
                 className={'st-chip' + (settings.showTowns ? ' is-on' : '')}
                 onClick={() => change('showTowns', !settings.showTowns)}
               >
-                乡镇界
+                {t('乡镇界')}
               </button>
               <button
                 type="button"
                 role="switch"
                 aria-checked={settings.showVillages}
-                aria-label="显示村 / 社区边界"
+                aria-label={t('显示村 / 社区边界')}
                 className={'st-chip' + (settings.showVillages ? ' is-on' : '')}
                 onClick={() => change('showVillages', !settings.showVillages)}
               >
-                村界
+                {t('村界')}
               </button>
             </div>
           </div>
 
           <div className="st-row st-row-refresh">
             <div className="st-head">
-              <h3>联网时自动更新地图（每日一次）</h3>
-              <p>按本地自然日计算：每天最多自动检查并下载一次新地图或更新数据；当天已执行后再次联网不重复，次日再执行。</p>
+              <h3>{t('联网时自动更新地图（每日一次）')}</h3>
+              <p>{t('按本地自然日计算：每天最多自动检查并下载一次新地图或更新数据；当天已执行后再次联网不重复，次日再执行。')}</p>
             </div>
             <Switch
               checked={settings.refreshEnabled}
               onChange={(v) => change('refreshEnabled', v)}
-              label="联网时自动更新地图（每日一次）"
+              label={t('联网时自动更新地图（每日一次）')}
             />
           </div>
 
@@ -297,20 +325,20 @@ export default function SettingsDialog() {
             <p className="st-config" role="status">
               {refreshConfig}
               <span className="st-config-sub">{refreshSub}</span>
-              {runCount > 0 && <span className="st-config-sub">本次打开累计自动检查 {runCount} 次</span>}
+              {runCount > 0 && <span className="st-config-sub">{t('本次打开累计自动检查 {n} 次', { n: runCount })}</span>}
             </p>
           </div>
         </section>
 
         <section className="st-section" aria-labelledby="st-offline-title">
           <div className="st-head">
-            <h3 id="st-offline-title">离线底图</h3>
-            <p>把当前底图样式与指定范围的瓦片下载到本机浏览器；断网后仍可浏览底图（已下载范围与细节层级）。</p>
+            <h3 id="st-offline-title">{t('离线底图')}</h3>
+            <p>{t('把当前底图样式与指定范围的瓦片下载到本机浏览器；断网后仍可浏览底图（已下载范围与细节层级）。')}</p>
           </div>
           <div className="st-offline">
             <div className="st-offline-line">
-              <span className="st-label">下载范围</span>
-              <div className="st-seg" role="radiogroup" aria-label="离线底图范围">
+              <span className="st-label">{t('下载范围')}</span>
+              <div className="st-seg" role="radiogroup" aria-label={t('离线底图范围')}>
                 {SCOPES.map(([id, label]) => (
                   <button
                     key={id}
@@ -321,11 +349,11 @@ export default function SettingsDialog() {
                     onClick={() => setScope(id)}
                     disabled={busy}
                   >
-                    {label}
+                    {t(label)}
                   </button>
                 ))}
               </div>
-              <div className="st-seg" role="radiogroup" aria-label="离线底图细节">
+              <div className="st-seg" role="radiogroup" aria-label={t('离线底图细节')}>
                 {DETAILS.map(([id, label]) => (
                   <button
                     key={id}
@@ -336,30 +364,30 @@ export default function SettingsDialog() {
                     onClick={() => setDetail(id)}
                     disabled={busy}
                   >
-                    {label}
+                    {t(label)}
                   </button>
                 ))}
               </div>
             </div>
             <p className="st-offline-est">
-              将下载约 <b>{est.count.toLocaleString('zh-CN')}</b> 张矢量瓦片（z{est.minZoom}–z{est.maxZoom}）· 预计{' '}
-              <b>{est.mb < 1 ? '不足 1 MB' : `约 ${Math.round(est.mb)} MB`}</b>
+              {t('将下载约')} <b>{est.count.toLocaleString(localeTag(lang))}</b> {t('张矢量瓦片')}（z{est.minZoom}–z{est.maxZoom}）· {t('预计')}{' '}
+              <b>{est.mb < 1 ? t('不足 1 MB') : t('约 {n} MB', { n: Math.round(est.mb) })}</b>
             </p>
             {manifest ? (
               <p className="st-config" role="status">
-                已存离线包：{manifest.label}
+                {t('已存离线包：')}{manifest.label}
                 <span className="st-config-sub">
-                  {manifest.tiles} 张瓦片 · {formatBytes(manifest.bytes)} · 更新于 {fmtTime(manifest.updatedAt)}
-                  {manifest.failed > 0 ? ` · ${manifest.failed} 张未取到` : ''}
+                  {manifest.tiles} {t('张瓦片')} · {formatBytes(manifest.bytes)} · {t('更新于')} {fmtTime(manifest.updatedAt, localeTag(lang))}
+                  {manifest.failed > 0 ? ` · ${t('{n} 张未取到', { n: manifest.failed })}` : ''}
                 </span>
               </p>
             ) : (
-              <p className="st-offline-empty">尚未生成离线包；联网后点击下方按钮即可下载。</p>
+              <p className="st-offline-empty">{t('尚未生成离线包；联网后点击下方按钮即可下载。')}</p>
             )}
             {busy && (
               <div className="st-progress" role="status" aria-live="polite">
                 <div className="st-progress-text">
-                  <span>{phase || '下载中…'}</span>
+                  <span>{phase ? t(phase) : t('下载中…')}</span>
                   <span>
                     {done}/{total} · {formatBytes(packBytes)}
                   </span>
@@ -381,17 +409,17 @@ export default function SettingsDialog() {
                   className="btn primary"
                   onClick={() => void downloadOfflinePack(scope, detail, BASEMAP_STYLE_URL[settings.basemap])}
                   disabled={!online}
-                  title={online ? '下载并缓存离线底图到本机' : '当前离线，无法下载'}
+                  title={online ? t('下载并缓存离线底图到本机') : t('当前离线，无法下载')}
                 >
-                  生成并下载离线底图
+                  {t('生成并下载离线底图')}
                 </button>
               ) : (
                 <button type="button" className="btn" onClick={() => cancelOfflineDownload()}>
-                  取消下载
+                  {t('取消下载')}
                 </button>
               )}
               <button type="button" className="btn" onClick={() => void onDeletePack()} disabled={!manifest || busy}>
-                删除离线包
+                {t('删除离线包')}
               </button>
             </div>
           </div>
@@ -401,14 +429,14 @@ export default function SettingsDialog() {
 
         <div className="st-foot">
           <span className="st-saved" key={flash} role="status">
-            ✓ 已保存到本机
+            ✓ {t('已保存到本机')}
           </span>
           <div className="st-actions">
             <button type="button" className="btn" onClick={reset} disabled={isDefault}>
-              恢复默认
+              {t('恢复默认')}
             </button>
             <button type="button" className="btn primary" onClick={close}>
-              完成
+              {t('完成')}
             </button>
           </div>
         </div>

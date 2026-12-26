@@ -1,4 +1,5 @@
 import { useLit } from '../lib/hooks';
+import { useLang, useT, localizeName } from '../lib/i18n';
 import { CHINA, codeOf, ctxPathFor, LEVEL_HINT, LEVEL_LABEL, levelOf } from '../lib/keys';
 import { getNode, useRegistryVersion } from '../lib/registry';
 import { stampAt, useBootStore, useTrips, useUI } from '../lib/store';
@@ -6,6 +7,9 @@ import type { Xiaoqu } from '../lib/xiaoqu';
 import RegionIntro from './RegionIntro';
 
 export default function FocusCard() {
+  const t = useT();
+  const lang = useLang();
+  const world = useBootStore((s) => s.world);
   const key = useUI((s) => s.selectedKey);
   const navigate = useUI((s) => s.navigate);
   const select = useUI((s) => s.select);
@@ -30,7 +34,10 @@ export default function FocusCard() {
   const hasChildren = key === CHINA || hasAdmin1 || lvl === 'province' || lvl === 'city' || lvl === 'county' || lvl === 'town';
   // 已经处在目标上下文里时不再显示"深入下级"
   const canDrill = hasChildren && ctxPathFor(key, meta.special).join('/') !== ctxKeys.join('/');
-  const title = node?.name ?? codeOf(key);
+  const iso3 = key.startsWith('c:') ? key.slice(2) : null;
+  const wc = iso3 ? world.find((c) => c.iso3 === iso3) : undefined;
+  const title = wc ? localizeName(lang, wc.zh, wc.en, wc.zh) : node?.name ?? codeOf(key);
+  const pathText = node?.path ? node.path.split(' / ').map((seg) => (seg === '中国' ? t('中国') : t(seg) !== seg ? t(seg) : seg)).join(' / ') : '';
   // 地域介绍：已进入该地区上下文时由侧栏展示，卡片仅在选中项与上下文不同（地图点选 / 搜索直达）时补充
   const ctxLast = ctxKeys.length ? ctxKeys[ctxKeys.length - 1] : null;
   const introEligible = lvl === 'country' || lvl === 'province' || lvl === 'city' || lvl === 'county';
@@ -38,26 +45,26 @@ export default function FocusCard() {
   const xq: Xiaoqu | undefined = lvl === 'xiaoqu' ? xiaoqu[key] : undefined;
   const xqRows: Array<[string, string]> = xq
     ? ([ 
-        ['类别', xq.category],
-        ['建成年份', xq.builtYear ? `${xq.builtYear} 年` : undefined],
-        ['户数', xq.households != null ? `${xq.households.toLocaleString('zh-CN')} 户` : undefined],
-        ['详细地址', xq.address],
-        ['开发商 / 物业', xq.developer],
+        [t('类别'), xq.category ? t(xq.category) : undefined],
+        [t('建成年份'), xq.builtYear ? t('{y} 年', { y: xq.builtYear }) : undefined],
+        [t('户数'), xq.households != null ? t('{n} 户', { n: xq.households.toLocaleString(lang === 'en' ? 'en-US' : 'zh-CN') }) : undefined],
+        [t('详细地址'), xq.address],
+        [t('开发商 / 物业'), xq.developer],
       ].filter(([, v]) => !!v) as Array<[string, string]>)
     : [];
 
   return (
-    <section className="focus-card" key={key} aria-label="选中的地点">
-      <button type="button" className="focus-close" aria-label="关闭详情" title="关闭（Esc）" onClick={() => select(null)}>
+    <section className="focus-card" key={key} aria-label={t('选中的地点')}>
+      <button type="button" className="focus-close" aria-label={t('关闭详情')} title={t('关闭（Esc）')} onClick={() => select(null)}>
         ×
       </button>
       <div className="focus-over">
-        <span className="focus-chip">{key === CHINA ? '中国' : LEVEL_LABEL[lvl]}</span>
-        <span>{LEVEL_HINT[lvl]}</span>
-        {isLit && !exact && <span className="focus-lit">· 已因上下级足迹点亮</span>}
+        <span className="focus-chip">{key === CHINA ? t('中国') : t(LEVEL_LABEL[lvl])}</span>
+        <span>{t(LEVEL_HINT[lvl])}</span>
+        {isLit && !exact && <span className="focus-lit">· {t('已因上下级足迹点亮')}</span>}
       </div>
       <h2 className="focus-title">{title}</h2>
-      {node?.path && <p className="focus-path">位于 {node.path}</p>}
+      {node?.path && <p className="focus-path">{t('位于')} {pathText}</p>}
 
       {xq && xqRows.length > 0 && (
         <dl className="xq-fields">
@@ -72,16 +79,16 @@ export default function FocusCard() {
 
       <div className="focus-actions">
         <button type="button" className={'btn ' + (exact ? 'is-stamped' : 'primary')} onClick={() => stampAt(key)}>
-          {exact ? '已盖章 · 点击撤销' : '盖章 · 标记到访'}
+          {exact ? t('已盖章 · 点击撤销') : t('盖章 · 标记到访')}
         </button>
         {xq && (
           <button type="button" className="btn" onClick={() => openXiaoquDialog(xq.villageCode, key)}>
-            编辑资料
+            {t('编辑资料')}
           </button>
         )}
         {canDrill && (
           <button type="button" className="btn" onClick={() => navigate(ctxPathFor(key, meta.special), key)}>
-            {key === CHINA ? '进入中国 · 省市县' : '深入下级 ›'}
+            {key === CHINA ? t('进入中国 · 省市县') : t('深入下级 ›')}
           </button>
         )}
       </div>
@@ -91,7 +98,7 @@ export default function FocusCard() {
           <input
             type="date"
             className="date"
-            aria-label={`${title} 的到访日期`}
+            aria-label={t('{name} 的到访日期', { name: title })}
             value={visit.date ?? ''}
             onChange={(e) => update(key, { date: e.target.value || undefined })}
           />
@@ -99,8 +106,8 @@ export default function FocusCard() {
             type="text"
             className="note"
             maxLength={200}
-            placeholder="补一句当时的记忆…"
-            aria-label={`${title} 的备注`}
+            placeholder={t('补一句当时的记忆…')}
+            aria-label={t('{name} 的备注', { name: title })}
             value={visit.note ?? ''}
             onChange={(e) => update(key, { note: e.target.value || undefined })}
           />

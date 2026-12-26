@@ -51,6 +51,7 @@ import {
   type BasemapId,
 } from '../lib/settings';
 import { useBootStore, useUI } from '../lib/store';
+import { useT, useLang } from '../lib/i18n';
 
 // MapLibre v6 以独立模块 worker 运行；显式指定 URL，避免打包器改写 import.meta.url 后找不到 worker
 setWorkerUrl(maplibreWorkerUrl);
@@ -207,6 +208,8 @@ function isSelectedFeature(k: string, selKey: string | null): boolean {
 }
 
 export default function MapView() {
+  const t = useT();
+  const lang = useLang();
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
   const [ready, setReady] = useState(false);
@@ -385,6 +388,7 @@ export default function MapView() {
         if (map.getSource('world')) return;
         const boot = useBootStore.getState();
         const detail = boot.water ?? { rivers: EMPTY_FC, lakes: EMPTY_FC };
+        const initLang = getSettings().language;
         const useTerrain =
           getSettings().basemap !== 'paper' && (typeof navigator === 'undefined' || navigator.onLine);
 
@@ -397,7 +401,7 @@ export default function MapView() {
               encoding: 'terrarium',
               tileSize: 256,
               maxzoom: 12,
-              attribution: '地形 · AWS Terrain Tiles',
+              attribution: 'Terrain · AWS Terrain Tiles',
             });
             const beforeId = firstSymbolLayerId(map);
             const hill = {
@@ -419,7 +423,7 @@ export default function MapView() {
         }
 
         // 1.5) 境外道路（按国家按需写入 roads source；Natural Earth 10m 主要公路）
-        map.addSource('roads', { type: 'geojson', data: EMPTY_FC, attribution: '道路 · Natural Earth 10m' });
+        map.addSource('roads', { type: 'geojson', data: EMPTY_FC, attribution: 'Roads · Natural Earth 10m' });
         const roadFilter = (min: number, max?: number) =>
           max == null ? ['>=', ['get', 'r'], min] : ['all', ['>=', ['get', 'r'], min], ['<=', ['get', 'r'], max]];
         map.addLayer({
@@ -495,8 +499,8 @@ export default function MapView() {
         } as never);
 
         // 2) 水系：Natural Earth 10m 河流 / 湖泊（分级线宽 + 名称标注）
-        map.addSource('rivers', { type: 'geojson', data: detail.rivers, attribution: '水系 · Natural Earth 10m' });
-        map.addSource('lakes', { type: 'geojson', data: detail.lakes, attribution: '湖泊 · Natural Earth 10m' });
+        map.addSource('rivers', { type: 'geojson', data: detail.rivers, attribution: 'Water · Natural Earth 10m' });
+        map.addSource('lakes', { type: 'geojson', data: detail.lakes, attribution: 'Lakes · Natural Earth 10m' });
         map.addLayer({
           id: 'lakes-fill',
           type: 'fill',
@@ -567,7 +571,7 @@ export default function MapView() {
         });
         map.addSource('pref', { type: 'geojson', data: EMPTY_FC, promoteId: 'k' });
         map.addSource('county', { type: 'geojson', data: EMPTY_FC, promoteId: 'k' });
-        map.addSource('admin1', { type: 'geojson', data: EMPTY_FC, promoteId: 'k', attribution: '境外一级 · Natural Earth Admin-1' });
+        map.addSource('admin1', { type: 'geojson', data: EMPTY_FC, promoteId: 'k', attribution: 'Admin-1 · Natural Earth' });
         map.addSource('admin1-points', { type: 'geojson', data: EMPTY_FC });
         map.addSource('country-labels', { type: 'geojson', data: buildCountryLabelsFC(boot.countryLabels) });
 
@@ -578,7 +582,7 @@ export default function MapView() {
           minzoom,
           filter,
           layout: {
-            'text-field': ['get', 'n'],
+            'text-field': initLang === 'en' ? ['coalesce', ['get', 'e'], ['get', 'n']] : ['get', 'n'],
             'text-font': ['Noto Sans Regular'],
             'text-size': sizeExpr,
             ...(placement
@@ -650,7 +654,7 @@ export default function MapView() {
             source: 'admin1-points',
             minzoom: 3.1,
             layout: {
-              'text-field': ['get', 'n'],
+              'text-field': initLang === 'en' ? ['coalesce', ['get', 'e'], ['get', 'n']] : ['get', 'n'],
               'text-font': ['Noto Sans Regular'],
               'text-size': ['interpolate', ['linear'], ['zoom'], 3.1, 9.5, 5.5, 11.5, 8.5, 13.5],
               'text-padding': 3,
@@ -672,7 +676,7 @@ export default function MapView() {
             maxzoom: 6.2,
             filter: ['<=', ['get', 'w'], -200000],
             layout: {
-              'text-field': ['get', 'n'],
+              'text-field': initLang === 'en' ? ['coalesce', ['get', 'e'], ['get', 'n']] : ['get', 'n'],
               'text-font': ['Noto Sans Bold'],
               'text-size': ['interpolate', ['linear'], ['zoom'], 0.9, 9.5, 2.6, 11.5, 4.6, 13.5],
               'text-max-width': 7,
@@ -696,7 +700,7 @@ export default function MapView() {
             maxzoom: 6.4,
             filter: ['>', ['get', 'w'], -200000],
             layout: {
-              'text-field': ['get', 'n'],
+              'text-field': initLang === 'en' ? ['coalesce', ['get', 'e'], ['get', 'n']] : ['get', 'n'],
               'text-font': ['Noto Sans Regular'],
               'text-size': ['interpolate', ['linear'], ['zoom'], 3.2, 10, 4.6, 11.5, 6.2, 12.5],
               'text-max-width': 6,
@@ -732,8 +736,8 @@ export default function MapView() {
         }
 
         // 3.5) 乡镇 / 街道与村 / 社区边界叠加层（进入区县后按开关显示）
-        map.addSource('town-bounds', { type: 'geojson', data: EMPTY_FC, promoteId: 'k', attribution: '乡镇界 · 锐多宝' });
-        map.addSource('village-bounds', { type: 'geojson', data: EMPTY_FC, promoteId: 'k', attribution: '村界 · 村级点位生成示意界' });
+        map.addSource('town-bounds', { type: 'geojson', data: EMPTY_FC, promoteId: 'k', attribution: 'Towns · Ruiduobao' });
+        map.addSource('village-bounds', { type: 'geojson', data: EMPTY_FC, promoteId: 'k', attribution: 'Villages · generated from village points' });
         map.addLayer({
           id: 'village-bounds-fill',
           type: 'fill',
@@ -812,7 +816,7 @@ export default function MapView() {
         }
 
         // 3.8) 境外聚落：按国家按需写入 places source（首都 / 大城市 / 一般城镇分级显示）
-        map.addSource('places', { type: 'geojson', data: EMPTY_FC, attribution: '聚落 · Natural Earth 10m' });
+        map.addSource('places', { type: 'geojson', data: EMPTY_FC, attribution: 'Places · Natural Earth 10m' });
         const placeDot = (id: string, tier: number, minzoom: number, radius: number, color: string) => ({
           id,
           type: 'circle',
@@ -836,7 +840,7 @@ export default function MapView() {
           filter: ['==', ['get', 't'], tier],
           layout: {
             visibility: 'none',
-            'text-field': ['get', 'n'],
+            'text-field': getSettings().language === 'en' ? ['coalesce', ['get', 'e'], ['get', 'n']] : ['get', 'n'],
             'text-font': [font],
             'text-size': sizeExpr,
             'text-variable-anchor': ['top', 'bottom', 'left', 'right'],
@@ -931,7 +935,7 @@ export default function MapView() {
           minzoom,
           filter: ['==', ['get', 'r'], rank],
           layout: {
-            'text-field': ['get', 'n'],
+            'text-field': getSettings().language === 'en' ? ['coalesce', ['get', 'e'], ['get', 'n']] : ['get', 'n'],
             'text-font': [font],
             'text-size': sizeExpr,
             'text-padding': 2,
@@ -1061,8 +1065,8 @@ export default function MapView() {
         useRefreshStatus.getState().markRefreshed(at);
         useUI.getState().showToast({
           kind: 'info',
-          title: '每日地图更新完成',
-          sub: `${localDateKey(new Date(at))} · 今天不再重复检查`,
+          title: t('每日地图更新完成'),
+          sub: t('{date} · 今天不再重复检查', { date: localDateKey(new Date(at)) }),
         });
       } finally {
         busy = false;
@@ -1185,6 +1189,27 @@ export default function MapView() {
     }
   }, [ready, layerMode, chinaMode, admin1State.data, countryLabels, placesState.data, roadsState.data, boundaryCounty, showTowns, showVillages, townsState.data, villagesState.data, styleEpoch]);
 
+  /* ------------------------------ 标注语言切换 ------------------------------ */
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    const en = lang === 'en';
+    const bilingual = en ? ['coalesce', ['get', 'e'], ['get', 'n']] : ['get', 'n'];
+    const named = ['get', 'n'];
+    const set = (id: string, expr: unknown, fallback = true) => {
+      if (!map.getLayer(id)) return;
+      try {
+        map.setLayoutProperty(id, 'text-field', expr as never);
+      } catch {
+        if (fallback) map.setLayoutProperty(id, 'text-field', named as never);
+      }
+    };
+    for (const id of ['country-label', 'country-label-minor', 'admin1-label', 'place-label-0', 'place-label-1', 'place-label-2', 'lake-label-major', 'lake-label-minor']) {
+      set(id, bilingual);
+    }
+    for (const id of ['river-label-major', 'river-label-minor', 'road-label']) set(id, named);
+  }, [ready, lang, styleEpoch]);
+
   /* ------------------------------- 要素状态同步 ------------------------------- */
   useEffect(() => {
     const map = mapRef.current;
@@ -1282,31 +1307,31 @@ export default function MapView() {
       <div ref={containerRef} className="map" />
       {!ready && (
         <div className="map-veil" aria-hidden="true">
-          <span>正在铺开地图…</span>
+          <span>{t('正在铺开地图…')}</span>
         </div>
       )}
 
       <div className="map-controls">
-        <div className="ctl-group" role="group" aria-label="视图范围">
-          <button type="button" className={'ctl' + (isWorld ? ' is-active' : '')} onClick={() => navigate([], null)} title="回到全球视图">
-            世界
+        <div className="ctl-group" role="group" aria-label={t('视图范围')}>
+          <button type="button" className={'ctl' + (isWorld ? ' is-active' : '')} onClick={() => navigate([], null)} title={t('回到全球视图')}>
+            {t('世界')}
           </button>
           <button
             type="button"
             className={'ctl' + (chinaMode ? ' is-active' : '')}
             onClick={() => navigate([CHINA], CHINA)}
-            title="聚焦中国省市县"
+            title={t('聚焦中国省市县')}
           >
-            中国
+            {t('中国')}
           </button>
         </div>
-        <div className="ctl-group" role="group" aria-label="指北针">
+        <div className="ctl-group" role="group" aria-label={t('指北针')}>
           <button
             type="button"
             className="ctl round compass-btn"
             onClick={() => mapRef.current?.easeTo({ bearing: 0, pitch: 0, duration: 450 })}
-            title={`指北针 · 当前朝向 ${Math.round(((-bearing % 360) + 360) % 360)}° · 点击回正北（按住右键拖动可旋转）`}
-            aria-label="指北针：点击回正北"
+            title={t('指北针 · 当前朝向 {deg}° · 点击回正北（按住右键拖动可旋转）', { deg: Math.round(((-bearing % 360) + 360) % 360) })}
+            aria-label={t('指北针：点击回正北')}
           >
             <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" style={{ transform: `rotate(${-bearing}deg)` }}>
               <circle cx="12" cy="12" r="9.3" fill="none" stroke="currentColor" strokeWidth="1" opacity="0.45" />
@@ -1315,92 +1340,92 @@ export default function MapView() {
             </svg>
           </button>
         </div>
-        <div className="ctl-group" role="group" aria-label="缩放">
-          <button type="button" className="ctl round" onClick={() => mapRef.current?.zoomIn()} aria-label="放大" title="放大">
+        <div className="ctl-group" role="group" aria-label={t('缩放')}>
+          <button type="button" className="ctl round" onClick={() => mapRef.current?.zoomIn()} aria-label={t('放大')} title={t('放大')}>
             +
           </button>
-          <button type="button" className="ctl round" onClick={() => mapRef.current?.zoomOut()} aria-label="缩小" title="缩小">
+          <button type="button" className="ctl round" onClick={() => mapRef.current?.zoomOut()} aria-label={t('缩小')} title={t('缩小')}>
             −
           </button>
         </div>
-        <div className="ctl-group layer-group" role="group" aria-label="区划边界图层">
+        <div className="ctl-group layer-group" role="group" aria-label={t('区划边界图层')}>
           <button
             type="button"
             className={'ctl layer-toggle' + (showTowns ? ' is-active' : '')}
             aria-pressed={showTowns}
             onClick={() => useSettings.getState().setSetting('showTowns', !showTowns)}
-            title="叠加显示乡镇 / 街道边界（已内置杭州市域；进入区县后可见）"
+            title={t('叠加显示乡镇 / 街道边界（已内置杭州市域；进入区县后可见）')}
           >
-            乡镇界
+            {t('乡镇界')}
           </button>
           <button
             type="button"
             className={'ctl layer-toggle' + (showVillages ? ' is-active' : '')}
             aria-pressed={showVillages}
             onClick={() => useSettings.getState().setSetting('showVillages', !showVillages)}
-            title="叠加显示村 / 社区边界（已内置杭州市域；村界为村点生成的示意界）"
+            title={t('叠加显示村 / 社区边界（已内置杭州市域；村界为村点生成的示意界）')}
           >
-            村界
+            {t('村界')}
           </button>
         </div>
       </div>
 
-      <div className="map-legend" aria-label="图例">
+      <div className="map-legend" aria-label={t('图例')}>
         <div className="legend-row">
           <span>
             <i className="sw on" />
-            已到访
+            {t('已到访')}
           </span>
           <span>
             <i className="sw" />
-            未到访
+            {t('未到访')}
           </span>
           <span>
             <i className="sw sw-landmark" />
-            人文地标
+            {t('人文地标')}
           </span>
           <span>
             <i className="sw sw-nature" />
-            自然名胜
+            {t('自然名胜')}
           </span>
           <span>
             <i className="sw sw-heritage" />
-            历史古迹
+            {t('历史古迹')}
           </span>
           <span>
             <i className="sw sw-river" />
-            水系
+            {t('水系')}
           </span>
           <span>
             <i className="sw sw-city" />
-            城市
+            {t('城市')}
           </span>
           <span>
             <i className="sw sw-road" />
-            公路
+            {t('公路')}
           </span>
           <span>
             <i className="sw sw-city" />
-            城市
+            {t('城市')}
           </span>
           <span>
             <i className="sw sw-road" />
-            公路
+            {t('公路')}
           </span>
           <span>
             <i className="sw sw-relief" />
-            地形晕渲
+            {t('地形晕渲')}
           </span>
           <span>
             <i className="sw sw-town" />
-            乡镇界
+            {t('乡镇界')}
           </span>
           <span>
             <i className="sw sw-village" />
-            村界
+            {t('村界')}
           </span>
         </div>
-        <div className="legend-credit">底图 OpenFreeMap · 水系 / 道路 / 国界 / 聚落 Natural Earth 10m · 地形 AWS Terrain · 边界 DataV.GeoAtlas</div>
+        <div className="legend-credit">{t('底图 OpenFreeMap · 水系 / 道路 / 国界 / 聚落 Natural Earth 10m · 地形 AWS Terrain · 边界 DataV.GeoAtlas')}</div>
       </div>
     </>
   );

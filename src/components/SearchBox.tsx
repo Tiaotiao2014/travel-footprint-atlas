@@ -4,6 +4,7 @@ import { useAsync } from '../lib/hooks';
 import { chunkKeyFor, ctxPathFor, levelOf, CHINA, type Level } from '../lib/keys';
 import { getNode } from '../lib/registry';
 import { useBootStore, useTrips, useUI } from '../lib/store';
+import { useLang, useT, localizeName, type Language } from '../lib/i18n';
 
 interface Result {
   k: string;
@@ -88,17 +89,24 @@ function search(queryRaw: string, index: SearchEntry[], local: Result[]): Result
   return out;
 }
 
-function pathLabel(r: Result): string {
+function pathLabel(r: Result, t: (s: string) => string, lang: Language, worldEn: Map<string, { zh: string; en: string }>): string {
   if (r.level === 'xiaoqu') return r.p; // 已存完整归属路径
   if (r.k.startsWith('c:')) {
     const n = getNode(r.k);
-    return n ? `${n.path} · 国家` : '国家';
+    const c = worldEn.get(r.k.slice(2));
+    const name = c ? localizeName(lang, c.zh, c.en, c.zh) : n?.name;
+    if (!name) return t('国家');
+    return lang === 'en' ? `${name} · ${t('国家')}` : `${n?.path ?? ''} · ${t('国家')}`.replace(/^ · /, '');
   }
-  if (r.level === 'province') return '中国';
-  return '中国 / ' + r.p.split(' ').filter(Boolean).join(' / ');
+  if (r.level === 'province') return t('中国');
+  return t('中国') + ' / ' + r.p.split(' ').filter(Boolean).join(' / ');
 }
 
 export default function SearchBox() {
+  const t = useT();
+  const lang = useLang();
+  const world = useBootStore((s) => s.world);
+  const worldMap = useMemo(() => new Map(world.map((c) => [c.iso3, { zh: c.zh, en: c.en }])), [world]);
   const index = useBootStore((s) => s.search);
   const meta = useBootStore((s) => s.meta);
   const ctxKeys = useUI((s) => s.ctxKeys);
@@ -125,6 +133,13 @@ export default function SearchBox() {
   }, [chunkState.data, xiaoqu]);
 
   const results = useMemo(() => search(q, index, local), [q, index, local]);
+  const displayName = (r: Result) => {
+    if (r.k.startsWith('c:')) {
+      const c = worldMap.get(r.k.slice(2));
+      if (c) return localizeName(lang, c.zh, c.en, r.n);
+    }
+    return r.n;
+  };
 
   useEffect(() => {
     setActive(0);
@@ -137,8 +152,8 @@ export default function SearchBox() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null;
-      const typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+      const target = e.target as HTMLElement | null;
+      const typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
       if (e.key === '/' && !typing) {
         e.preventDefault();
         inputRef.current?.focus();
@@ -152,7 +167,7 @@ export default function SearchBox() {
     if (!meta) return;
     const keys = ctxPathFor(r.k, meta.special);
     navigate(keys, r.k);
-    setQ(r.n);
+    setQ(displayName(r));
     setOpen(false);
     inputRef.current?.blur();
   };
@@ -170,8 +185,8 @@ export default function SearchBox() {
           ref={inputRef}
           type="text"
           value={q}
-          placeholder="搜索国家 / 省 / 市 / 区县 / 乡镇 / 村…"
-          aria-label="搜索地名或拼音"
+          placeholder={t('搜索国家 / 省 / 市 / 区县 / 乡镇 / 村…')}
+          aria-label={t('搜索地名或拼音')}
           autoComplete="off"
           spellCheck={false}
           onChange={(e) => {
@@ -208,11 +223,11 @@ export default function SearchBox() {
       </div>
 
       {show && (
-        <div className="search-results" ref={listRef} role="listbox" aria-label="搜索结果">
+        <div className="search-results" ref={listRef} role="listbox" aria-label={t('搜索结果')}>
           {results.length === 0 ? (
             <div className="sr-empty">
-              没有找到「{q.trim()}」
-              <small>乡镇与村仅在当前已展开的区县内可搜</small>
+              {t('没有找到「{q}」', { q: q.trim() })}
+              <small>{t('乡镇与村仅在当前已展开的区县内可搜')}</small>
             </div>
           ) : (
             results.map((r, i) => (
@@ -226,11 +241,11 @@ export default function SearchBox() {
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => choose(r)}
               >
-                <span className="sr-name">{r.n}</span>
+                <span className="sr-name">{displayName(r)}</span>
                 <span className="sr-tag">
-                  {r.level === 'town' ? '乡镇' : r.level === 'village' ? '村社' : r.level === 'xiaoqu' ? '小区' : r.k === CHINA ? '中国' : ''}
+                  {r.level === 'town' ? t('乡镇') : r.level === 'village' ? t('村社') : r.level === 'xiaoqu' ? t('小区') : r.k === CHINA ? t('中国') : ''}
                 </span>
-                <span className="sr-path">{pathLabel(r)}</span>
+                <span className="sr-path">{pathLabel(r, t, lang, worldMap)}</span>
               </button>
             ))
           )}

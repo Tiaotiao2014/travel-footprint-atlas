@@ -8,10 +8,12 @@ import SettingsDialog from './components/SettingsDialog';
 import XiaoquDialog from './components/XiaoquDialog';
 import { CHINA } from './lib/keys';
 import { getSettings } from './lib/settings';
+import { useT } from './lib/i18n';
 import { initPersistence } from './lib/persistence';
 import { boot, useBootStore, useUI } from './lib/store';
 
 export default function App() {
+  const t = useT();
   const ready = useBootStore((s) => s.ready);
   const error = useBootStore((s) => s.error);
 
@@ -45,10 +47,10 @@ export default function App() {
     return (
       <div className="splash">
         <div className="splash-inner">
-          <p className="eyebrow">Travel Footprint Atlas</p>
-          <h1>行迹</h1>
-          <p className="splash-msg">数据载入失败：{error}</p>
-          <p className="splash-hint">请通过 npm run dev 或 npm run preview 启动（直接双击 index.html 无法读取本地数据文件）。</p>
+          <p className="eyebrow">{t('Travel Footprint Atlas')}</p>
+          <h1>{t('行迹')}</h1>
+          <p className="splash-msg">{t('数据载入失败：{err}', { err: error })}</p>
+          <p className="splash-hint">{t('请通过 npm run dev 或 npm run preview 启动（直接双击 index.html 无法读取本地数据文件）。')}</p>
           <button
             type="button"
             className="btn primary"
@@ -57,7 +59,7 @@ export default function App() {
               void boot();
             }}
           >
-            重新载入
+            {t('重新载入')}
           </button>
         </div>
       </div>
@@ -68,9 +70,9 @@ export default function App() {
     return (
       <div className="splash">
         <div className="splash-inner">
-          <p className="eyebrow">Travel Footprint Atlas</p>
-          <h1>行迹</h1>
-          <p className="splash-msg">正在展开图志…</p>
+          <p className="eyebrow">{t('Travel Footprint Atlas')}</p>
+          <h1>{t('行迹')}</h1>
+          <p className="splash-msg">{t('正在展开图志…')}</p>
         </div>
       </div>
     );

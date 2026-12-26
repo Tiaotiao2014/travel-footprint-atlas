@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useBootStore } from '../lib/store';
+import { useT } from '../lib/i18n';
 
 const FACETS = [
   ['geo', '地理位置'],
@@ -19,6 +20,7 @@ interface Props {
  * 内容来自 public/data/intros.json（人工整理）；未收录的地区不渲染，避免占位空白。
  */
 export default function RegionIntro({ regionKey, compact = false }: Props) {
+  const t = useT();
   const intro = useBootStore((s) => s.intros[regionKey]);
   const [open, setOpen] = useState(true);
 
@@ -32,7 +34,7 @@ export default function RegionIntro({ regionKey, compact = false }: Props) {
   return (
     <section
       className={'region-intro' + (compact ? ' is-compact' : '')}
-      aria-label="地域介绍"
+      aria-label={t('地域介绍')}
       data-region={regionKey}
     >
       <header className="ri-head">
@@ -40,7 +42,7 @@ export default function RegionIntro({ regionKey, compact = false }: Props) {
           <span className="ri-mark" aria-hidden="true">
             志
           </span>
-          地域介绍
+          {t('地域介绍')}
         </h3>
         <button
           type="button"
@@ -48,14 +50,14 @@ export default function RegionIntro({ regionKey, compact = false }: Props) {
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
         >
-          {open ? '收起' : '展开'}
+          {open ? t('收起') : t('展开')}
         </button>
       </header>
       {open && (
         <dl className="ri-list">
           {FACETS.map(([field, label]) => (
             <div className="ri-item" key={field}>
-              <dt>{label}</dt>
+              <dt>{t(label)}</dt>
               <dd>{intro[field]}</dd>
             </div>
           ))}
