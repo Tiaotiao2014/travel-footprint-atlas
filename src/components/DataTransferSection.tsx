@@ -425,11 +425,6 @@ export default function DataTransferSection() {
                 {t('文件较大（{size}，{n} 条原始记录），已分片校验完成；确认导入时请勿关闭页面。', { size: fmtBytes(flow.fileSize ?? 0), n: parsed.inputVisits + parsed.inputXiaoqu })}
               </p>
             )}
-            {flow.large && (
-              <p className="dt-note">
-                {t('文件较大（{size}，{n} 条原始记录），已分片校验完成；确认导入时请勿关闭页面。', { size: fmtBytes(flow.fileSize ?? 0), n: parsed.inputVisits + parsed.inputXiaoqu })}
-              </p>
-            )}
             <dl className="dt-preview-facts">
               <div>
                 <dt>{t('文件记录')}</dt>

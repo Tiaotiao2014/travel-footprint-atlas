@@ -1405,14 +1405,6 @@ export default function MapView() {
             {t('公路')}
           </span>
           <span>
-            <i className="sw sw-city" />
-            {t('城市')}
-          </span>
-          <span>
-            <i className="sw sw-road" />
-            {t('公路')}
-          </span>
-          <span>
             <i className="sw sw-relief" />
             {t('地形晕渲')}
           </span>

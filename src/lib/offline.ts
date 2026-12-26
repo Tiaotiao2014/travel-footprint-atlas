@@ -207,9 +207,10 @@ export async function fetchStyleSmart(url: string, fresh = false): Promise<Style
     try {
       const r = await fetch(url, { signal: t.ctrl.signal, cache: fresh ? 'no-store' : 'default' });
       if (!r.ok) throw new Error('style ' + r.status);
+      const copy = r.clone();
       const style = (await r.json()) as StyleSpecification;
-      // 若本地已有离线包，顺手把最新样式写回缓存（保持离线可用）
-      if (useOfflinePack.getState().manifest) await cachePut(url, r);
+      // 若本地已有离线包，顺手把最新样式写回缓存（保持离线可用；须在读取 body 前 clone）
+      if (useOfflinePack.getState().manifest) await cachePut(url, copy);
       return style;
     } catch {
       if (fresh) return null; // 每日检查：网络失败不冒充成功，留待下次重试
