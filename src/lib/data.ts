@@ -105,6 +105,17 @@ export interface Poi {
   tier: 0 | 1 | 2;
 }
 
+export interface RegionIntro {
+  /** 地理位置 */
+  geo: string;
+  /** 历史文化 */
+  history: string;
+  /** 特色资源 */
+  resources: string;
+  /** 人文风貌 */
+  culture: string;
+}
+
 export interface Visit {
   key: string;
   name: string;
@@ -266,6 +277,10 @@ export const loadCenters = (): Promise<CentersMap> => getJson<CentersMap>('regio
 export const loadWater = (): Promise<WaterData> => getJson<WaterData>('geo/water.json');
 
 export const loadPois = (): Promise<Poi[]> => getJson<Poi[]>('pois.json');
+
+/** 地域介绍（按节点 key 索引，人工整理） */
+export const loadIntros = (): Promise<Record<string, RegionIntro>> =>
+  getJson<Record<string, RegionIntro>>('intros.json');
 
 /** 省级下级边界（地市，或直辖市的区县）；无数据返回 null */
 export const loadPrefGeo = (file: string): Promise<FeatureCollection | null> =>

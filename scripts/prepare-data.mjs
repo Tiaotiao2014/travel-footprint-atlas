@@ -720,6 +720,7 @@ writeJSON(path.join(OUT, 'meta.json'), {
     water: 'Natural Earth 50m rivers / lakes (jsDelivr, simplified)',
     pois: 'public/data/pois.json — 72 处地标 / 名胜（人工整理，WGS-84 近似坐标）',
     terrain: 'AWS Terrain Tiles (terrarium) — 运行时在线加载，纸面 / 离线模式跳过',
+    intros: 'public/data/intros.json — 104 处地域介绍（人工整理：地理 / 历史 / 资源 / 人文）',
   },
   totals: statsTotals,
   special: {

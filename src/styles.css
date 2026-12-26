@@ -3160,3 +3160,381 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     margin-bottom: 10px;
   }
 }
+
+/* ==========================================================================
+   地域介绍（地理位置 / 历史文化 / 特色资源 / 人文风貌）
+   ========================================================================== */
+
+.region-intro {
+  margin: 2px 26px 12px;
+  padding: 11px 13px 12px;
+  background:
+    linear-gradient(180deg, rgba(168, 133, 74, 0.075), rgba(168, 133, 74, 0.025)),
+    rgba(255, 252, 246, 0.45);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--gold);
+  border-radius: 2px;
+}
+
+.ri-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.ri-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: 0.12em;
+  color: var(--ink);
+}
+
+.ri-mark {
+  width: 19px;
+  height: 19px;
+  display: inline-grid;
+  place-items: center;
+  font-family: var(--serif);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--seal-deep);
+  border: 1px solid rgba(192, 57, 42, 0.65);
+  border-radius: 2px;
+  transform: rotate(-3deg);
+  background: rgba(192, 57, 42, 0.05);
+}
+
+.ri-toggle {
+  flex: none;
+  padding: 2px 4px;
+  border: 0;
+  border-bottom: 1px dotted transparent;
+  background: transparent;
+  font-family: var(--serif);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--ink-3);
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.ri-toggle:hover {
+  color: var(--seal-deep);
+  border-bottom-color: var(--seal);
+}
+
+.ri-toggle:focus-visible {
+  outline: 2px solid var(--seal);
+  outline-offset: 2px;
+}
+
+.ri-list {
+  margin: 0;
+}
+
+.ri-item {
+  display: grid;
+  grid-template-columns: 4.4em minmax(0, 1fr);
+  gap: 9px;
+  padding: 7px 0;
+}
+
+.ri-item:first-child {
+  padding-top: 1px;
+}
+
+.ri-item:last-child {
+  padding-bottom: 1px;
+}
+
+.ri-item + .ri-item {
+  border-top: 1px dashed var(--line);
+}
+
+.ri-item dt {
+  font-family: var(--serif);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.65;
+  letter-spacing: 0.04em;
+  color: var(--gold);
+  white-space: nowrap;
+}
+
+.ri-item dd {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.78;
+  letter-spacing: 0.01em;
+  color: var(--ink-2);
+  text-align: justify;
+}
+
+/* 选中卡片内的紧凑版 */
+
+.region-intro.is-compact {
+  margin: 12px 0 0;
+  padding: 10px 12px 11px;
+  border: 0;
+  border-left: 2px solid var(--gold);
+  border-top: 1px dashed var(--line-strong);
+  border-radius: 0;
+  background: rgba(168, 133, 74, 0.07);
+}
+
+.region-intro.is-compact .ri-head {
+  margin-bottom: 6px;
+}
+
+.region-intro.is-compact .ri-title {
+  font-size: 13.5px;
+  letter-spacing: 0.1em;
+}
+
+.region-intro.is-compact .ri-mark {
+  width: 17px;
+  height: 17px;
+  font-size: 10px;
+}
+
+.region-intro.is-compact .ri-item {
+  grid-template-columns: 4.2em minmax(0, 1fr);
+  gap: 8px;
+  padding: 6px 0;
+}
+
+.region-intro.is-compact .ri-item dd {
+  font-size: 12px;
+  line-height: 1.68;
+  text-align: left;
+}
+
+/* 卡片内容较长时在卡片内部滚动，不遮挡地图控件 */
+
+.focus-card {
+  max-height: calc(100% - 56px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(33, 29, 23, 0.25) transparent;
+}
+
+.focus-card::-webkit-scrollbar {
+  width: 7px;
+}
+
+.focus-card::-webkit-scrollbar-thumb {
+  background: rgba(33, 29, 23, 0.2);
+  border-radius: 4px;
+}
+
+@media (max-width: 1180px) {
+  .region-intro:not(.is-compact) {
+    margin-left: 20px;
+    margin-right: 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ri-toggle {
+    transition-duration: 0.01ms;
+  }
+}
+
+/* ==========================================================================
+   地域介绍（地理位置 / 历史文化 / 特色资源 / 人文风貌）
+   ========================================================================== */
+
+.region-intro {
+  margin: 2px 26px 12px;
+  padding: 11px 13px 12px;
+  background:
+    linear-gradient(180deg, rgba(168, 133, 74, 0.075), rgba(168, 133, 74, 0.025)),
+    rgba(255, 252, 246, 0.45);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--gold);
+  border-radius: 2px;
+}
+
+.ri-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.ri-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: 0.12em;
+  color: var(--ink);
+}
+
+.ri-mark {
+  width: 19px;
+  height: 19px;
+  display: inline-grid;
+  place-items: center;
+  font-family: var(--serif);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--seal-deep);
+  border: 1px solid rgba(192, 57, 42, 0.65);
+  border-radius: 2px;
+  transform: rotate(-3deg);
+  background: rgba(192, 57, 42, 0.05);
+}
+
+.ri-toggle {
+  flex: none;
+  padding: 2px 4px;
+  border: 0;
+  border-bottom: 1px dotted transparent;
+  background: transparent;
+  font-family: var(--serif);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--ink-3);
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.ri-toggle:hover {
+  color: var(--seal-deep);
+  border-bottom-color: var(--seal);
+}
+
+.ri-toggle:focus-visible {
+  outline: 2px solid var(--seal);
+  outline-offset: 2px;
+}
+
+.ri-list {
+  margin: 0;
+}
+
+.ri-item {
+  display: grid;
+  grid-template-columns: 4.4em minmax(0, 1fr);
+  gap: 9px;
+  padding: 7px 0;
+}
+
+.ri-item:first-child {
+  padding-top: 1px;
+}
+
+.ri-item:last-child {
+  padding-bottom: 1px;
+}
+
+.ri-item + .ri-item {
+  border-top: 1px dashed var(--line);
+}
+
+.ri-item dt {
+  font-family: var(--serif);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.65;
+  letter-spacing: 0.04em;
+  color: var(--gold);
+  white-space: nowrap;
+}
+
+.ri-item dd {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.78;
+  letter-spacing: 0.01em;
+  color: var(--ink-2);
+  text-align: justify;
+}
+
+/* 选中卡片内的紧凑版 */
+
+.region-intro.is-compact {
+  margin: 12px 0 0;
+  padding: 10px 12px 11px;
+  border: 0;
+  border-left: 2px solid var(--gold);
+  border-top: 1px dashed var(--line-strong);
+  border-radius: 0;
+  background: rgba(168, 133, 74, 0.07);
+}
+
+.region-intro.is-compact .ri-head {
+  margin-bottom: 6px;
+}
+
+.region-intro.is-compact .ri-title {
+  font-size: 13.5px;
+  letter-spacing: 0.1em;
+}
+
+.region-intro.is-compact .ri-mark {
+  width: 17px;
+  height: 17px;
+  font-size: 10px;
+}
+
+.region-intro.is-compact .ri-item {
+  grid-template-columns: 4.2em minmax(0, 1fr);
+  gap: 8px;
+  padding: 6px 0;
+}
+
+.region-intro.is-compact .ri-item dd {
+  font-size: 12px;
+  line-height: 1.68;
+  text-align: left;
+}
+
+/* 卡片内容较长时在卡片内部滚动，不遮挡地图控件 */
+
+.focus-card {
+  max-height: calc(100% - 56px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(33, 29, 23, 0.25) transparent;
+}
+
+.focus-card::-webkit-scrollbar {
+  width: 7px;
+}
+
+.focus-card::-webkit-scrollbar-thumb {
+  background: rgba(33, 29, 23, 0.2);
+  border-radius: 4px;
+}
+
+@media (max-width: 1180px) {
+  .region-intro:not(.is-compact) {
+    margin-left: 20px;
+    margin-right: 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ri-toggle {
+    transition-duration: 0.01ms;
+  }
+}

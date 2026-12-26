@@ -15,6 +15,7 @@
 | 纯本地：无账号、无后端、无遥测 | 云同步、多人协作、社交 |
 | 足迹记录 + 分层探索 + 地图着色 | GPS 轨迹记录、照片 EXIF 自动识别（路线图） |
 | 村 / 社区下的小区**本地自录**（名称 + 基础字段） | 全国小区名录（无公开数据源，故只做自录） |
+| 国家 / 省 / 市 / 县**地域介绍**（四栏人工整理） | 实时联网抓取百科、全量区县自动生成介绍 |
 | 本地偏好设置（底图 / 启动视图 / 置顶 / 动效 / 联网自动刷新） | 账号同步、快捷键自定义、主题换肤 |
 | 数据可整体导入 / 导出 JSON | 在线点评、行程预订 |
 
@@ -117,6 +118,28 @@ interface Xiaoqu {
 - **打包的示例**：演示数据含 2 个小区（上保社区下的「北山雅苑」「湖畔公寓」）并已盖章；其他村 / 社区进入后展示空态与「＋ 录入第一个小区」。
 
 
+### 3.2 地域介绍
+
+`public/data/intros.json` 是按节点 key 索引的人工整理简介，覆盖 104 个重点地区（中国、34 个省级行政区、28 个地市、12 个区县、29 个国家），约 60 KB。每条固定四栏，每栏 35–60 字，笔法与全站图志一致，只写该地区的底色，不重复统计数字、行政路径、坐标或地图地标清单：
+
+```ts
+interface RegionIntro {
+  geo: string;        // 地理位置
+  history: string;    // 历史文化
+  resources: string;  // 特色资源
+  culture: string;    // 人文风貌
+}
+```
+
+- **加载**：`loadIntros()` 在启动时并入 `useBootStore.intros`（只读，不写入 localStorage，不参与导出导入）；`RegionIntro` 组件按 key 取用，未收录的节点直接返回 null，不渲染空占位。
+- **展示位置与去重**：
+  - 探索页（`Explorer`）：当前上下文节点为国家 / 省 / 市 / 县时，在计数行下方、目录列表上方展示标准版（`.region-intro`）。
+  - 选中卡片（`FocusCard`）：当地图点选或搜索选中的地区并非当前上下文节点（`key !== ctxLast`）时，在操作区下方展示紧凑版（`.is-compact`）；已进入该地区时只由侧栏展示一份，同屏不重复。
+  - 乡镇 / 村 / 小区不设介绍；未收录地区不显示该区块，避免空白。
+- **交互**：标题行右侧「收起 / 展开」（`aria-expanded`），切换地区自动恢复展开；层级跳转后侧栏滚动回顶部（`Explorer` 监听 `ctxSig`），确保面包屑与介绍立即可见；卡片内容较长时在卡片内部滚动（`max-height: calc(100% - 56px)`）。
+- **视觉**：标题前朱砂细框「志」小印；金色左边线与虚线分栏，栏目标签宋体金色，正文 `12.5px / 1.78` 行高、两端对齐；紧凑版字号降一档并收窄栏宽，保持纸面阅读感与既有弹窗 / 卡片体系一致。
+- **维护**：该文件与 `pois.json` 同为项目自带静态内容，`prepare-data` 不重写；新增条目只需在 JSON 中按对应节点 key（`c:ISO3` / `p:NN` / `m:NNNN` / `a:NNNNNN`）补充四项文案。
+
 ---
 
 ## 4. 地图渲染方案
@@ -214,9 +237,10 @@ npm run prepare-data   →  scripts/prepare-data.mjs  →  public/data/   (36 MB
 | `regions/centers.json` | 3,237 个注记中心点（省 34 / 地市 333 / 区县 2,870，WGS-84），供已点亮区域注记 | 80 KB |
 | `geo/water.json` | Natural Earth 50m 主要河流 254 条 + 湖泊 360 个（简化属性与坐标） | 537 KB |
 | `pois.json` | 72 处地标 / 名胜（name / cat / lng / lat / tier；tier 0–2），人工整理 | 8 KB |
+| `intros.json` | 104 条地域介绍（key → geo / history / resources / culture），人工整理 | 60 KB |
 | `world/countries.json` | 247 国：ISO3、数字码、中英文名、大洲、旗帜 | 28 KB |
 
-**分片加载**：启动只取 `meta`、`provinces`、`world`、两份静态边界、`search-index`、`centers`、`water`、`pois`（合计约 2.3 MB 未压缩）；进入某层级才拉 `cities/{p}.json` 或 `chunks/{key}.json` 与对应边界（几十至几百 KB）。所有加载经模块级 Promise 缓存去重，并即时写入内存名册（key → 名称 / 所属路径 / 完整路径），供卡片、面包屑、盖章使用。
+**分片加载**：启动只取 `meta`、`provinces`、`world`、两份静态边界、`search-index`、`centers`、`water`、`pois`、`intros`（合计约 2.4 MB 未压缩）；进入某层级才拉 `cities/{p}.json` 或 `chunks/{key}.json` 与对应边界（几十至几百 KB）。所有加载经模块级 Promise 缓存去重，并即时写入内存名册（key → 名称 / 所属路径 / 完整路径），供卡片、面包屑、盖章使用。
 
 **搜索排序**：匹配分（完全相等 < 前缀 < 拼音词前缀 < 前缀 / 汉字包含 < 拼音串包含）→ 权重（省级 5；直辖市/省会/计划单列/苏州/东莞 3；其他地市 2；其余区县 1；国家 2）→ 层级 → 名称长度。权重解决「`xihu` 同时命中本溪溪湖区与杭州西湖区」的问题。当前已加载分片的街道 / 村会并入本地检索（只做汉字匹配）。
 
@@ -312,6 +336,7 @@ npm run prepare-data   →  scripts/prepare-data.mjs  →  public/data/   (36 MB
 7. **地图合规**：DataV 边界按其原始口径处理；本项目定位为本地个人工具，如需在中国境内公开发布地图服务，请自行完成审图号等合规评估。
 8. **单设备**：依赖浏览器 `localStorage`（约 5 MB 上限，本产品数据量远低于此）；换设备用导出 / 导入 JSON。
 9. **浏览器要求**：需支持 WebGL2 的桌面浏览器（Chrome / Edge / Firefox / Safari 近两年版本）。
+10. **地域介绍收录范围**：人工整理仅覆盖 104 个重点地区（中国、34 个省级行政区、28 个地市、12 个区县、29 个国家），未收录地区不显示该区块；乡镇 / 村 / 小区层级不设介绍；文案为静态内容，不随区划调整自动更新。
 
 ---
 
@@ -332,3 +357,4 @@ npm run prepare-data   →  scripts/prepare-data.mjs  →  public/data/   (36 MB
 - **中国各级边界**：[DataV.GeoAtlas](https://datav.aliyun.com/portal/school/atlas/area_selector)（按高德口径整理，本项目仅做坐标转换与抽稀）。
 - **世界国界**：[world-atlas](https://github.com/topojson/world-atlas)（Natural Earth 110m，公有领域）；[world-countries](https://github.com/mledoze/countries)（ODbL）。
 - **底图瓦片**：[OpenFreeMap](https://openfreemap.org/) / © OpenStreetMap contributors（ODbL）。
+- **地域介绍**：`public/data/intros.json`，项目人工整理（AGPL-3.0-or-later）；表述以公开通识为准，仅供旅行图志阅读参考。

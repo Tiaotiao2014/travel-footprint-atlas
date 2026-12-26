@@ -3,6 +3,7 @@ import { CHINA, codeOf, ctxPathFor, LEVEL_HINT, LEVEL_LABEL, levelOf } from '../
 import { getNode, useRegistryVersion } from '../lib/registry';
 import { stampAt, useBootStore, useTrips, useUI } from '../lib/store';
 import type { Xiaoqu } from '../lib/xiaoqu';
+import RegionIntro from './RegionIntro';
 
 export default function FocusCard() {
   const key = useUI((s) => s.selectedKey);
@@ -27,6 +28,10 @@ export default function FocusCard() {
   // 已经处在目标上下文里时不再显示"深入下级"
   const canDrill = hasChildren && ctxPathFor(key, meta.special).join('/') !== ctxKeys.join('/');
   const title = node?.name ?? codeOf(key);
+  // 地域介绍：已进入该地区上下文时由侧栏展示，卡片仅在选中项与上下文不同（地图点选 / 搜索直达）时补充
+  const ctxLast = ctxKeys.length ? ctxKeys[ctxKeys.length - 1] : null;
+  const introEligible = lvl === 'country' || lvl === 'province' || lvl === 'city' || lvl === 'county';
+  const showIntro = introEligible && key !== ctxLast;
   const xq: Xiaoqu | undefined = lvl === 'xiaoqu' ? xiaoqu[key] : undefined;
   const xqRows: Array<[string, string]> = xq
     ? ([ 
@@ -98,6 +103,8 @@ export default function FocusCard() {
           />
         </div>
       )}
+
+      {showIntro && <RegionIntro regionKey={key} compact />}
     </section>
   );
 }

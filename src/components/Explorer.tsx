@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { loadChunk, loadCities } from '../lib/data';
 import { useAsync, useLit } from '../lib/hooks';
 import {
@@ -14,6 +14,7 @@ import { fullPathOf, nameOf, useRegistryVersion } from '../lib/registry';
 import { stampAt, useBootStore, useTrips, useUI } from '../lib/store';
 import { useSettings } from '../lib/settings';
 import { xiaoquSubtitle } from '../lib/xiaoqu';
+import RegionIntro from './RegionIntro';
 
 interface Row {
   key: string;
@@ -71,6 +72,12 @@ export default function Explorer() {
   const xiaoqu = useTrips((s) => s.xiaoqu);
   const lit = useLit();
   const regV = useRegistryVersion();
+  const ctxSig = ctx.join('/');
+
+  // 层级切换后回到侧栏顶部：确保面包屑、地域介绍与新列表从头可读
+  useEffect(() => {
+    document.querySelector('.atlas-body')?.scrollTo({ top: 0 });
+  }, [ctxSig]);
 
   const lastKey = ctx.length ? ctx[ctx.length - 1] : null;
   const lvl: Level | null = lastKey ? levelOf(lastKey) : null;
@@ -348,6 +355,11 @@ export default function Explorer() {
           </span>
           <span className="explore-level">{lvl && !isNonCnCountry ? (isDirectoryList ? '名录级' : lvl === 'country' ? '' : '面数据') : ''}</span>
         </div>
+      )}
+
+      {/* 地域介绍：仅国家 / 省 / 市 / 县层级展示，按当前上下文节点取人工整理内容 */}
+      {lastKey && (lvl === 'country' || lvl === 'province' || lvl === 'city' || lvl === 'county') && (
+        <RegionIntro regionKey={lastKey} />
       )}
 
       {hint && <p className="grain-note">{hint}</p>}
