@@ -193,15 +193,18 @@ function lineLayer(id: string, source: string): Record<string, unknown> {
   };
 }
 
-/** 选中高亮：仅精确匹配，或选中乡镇/村时回溯点亮其所属区县（地图最细只画到区县） */
+/** 选中高亮：精确匹配；或下级节点回溯高亮所属区县 / 地市（地图最细只画到区县，市级选中时高亮其下全部区县） */
 function isSelectedFeature(k: string, selKey: string | null): boolean {
   if (!selKey) return false;
   if (k === selKey) return true;
   const kl = levelOf(k);
   const sl = levelOf(selKey);
-  if (sl !== 'town' && sl !== 'village' && sl !== 'xiaoqu') return false;
   const kc = codeOf(k);
   const sc = codeOf(selKey);
+  // 选中地市：当前最细层为其下属区县，需要整市高亮，否则市级上下文无任何着色
+  if (kl === 'county' && sl === 'city') return kc.slice(0, 4) === sc.slice(0, 4);
+  // 选中区县 / 乡镇 / 村 / 小区：高亮所属区县（区县边界缺失退回地市层时高亮所属地市）
+  if (sl !== 'county' && sl !== 'town' && sl !== 'village' && sl !== 'xiaoqu') return false;
   if (kl === 'county') return kc === sc.slice(0, 6);
   if (kl === 'city') return kc === sc.slice(0, 4);
   return false;
@@ -308,9 +311,11 @@ export default function MapView() {
   const layerMode: Mode = useMemo(() => {
     if (!chinaMode) return admin1State.data?.features?.length ? 'admin1' : 'world';
     if (lvl === 'country') return 'prov';
-    if (lvl === 'province') return prefState.data ? 'pref' : 'prov';
-    if (countyState.data) return 'county';
-    if (prefState.data) return 'pref';
+    const hasPref = !!prefState.data?.features?.length;
+    const hasCounty = !!countyState.data?.features?.length;
+    if (lvl === 'province') return hasPref ? 'pref' : 'prov';
+    if (hasCounty) return 'county';
+    if (hasPref) return 'pref';
     return 'prov';
   }, [chinaMode, lvl, prefState.data, countyState.data, admin1State.data]);
 
@@ -1221,8 +1226,10 @@ export default function MapView() {
         for (const f of fc.features) {
           const k = f.properties?.k;
           if (typeof k !== 'string' || !k) continue;
+          // 区县层显示在市级上下文时，已盖章的地市也要让下属区县整体着色（地图最细只到区县）
+          const litHere = lit.has(k) || (k.startsWith('a:') && lit.has('m:' + codeOf(k).slice(0, 4)));
           try {
-            m.setFeatureState({ source, id: k }, { v: lit.has(k), s: isSelectedFeature(k, selectedKeyRef.current) });
+            m.setFeatureState({ source, id: k }, { v: litHere, s: isSelectedFeature(k, selectedKeyRef.current) });
           } catch {
             /* 数据尚未进入 source 时忽略，idle 后会重试 */
           }
@@ -1275,25 +1282,28 @@ export default function MapView() {
     let bb: BBox | null = null;
     let maxZoom = 8;
     let padding = 70;
+    // 空 FeatureCollection 与缺失文件同等处理，避免镜头停在上一层或世界视图
+    const prefFC = prefState.data?.features?.length ? prefState.data : null;
+    const countyFC = countyState.data?.features?.length ? countyState.data : null;
     if (lvl === 'country') {
       bb = bboxOfPrefixed(chinaGeo, 'p:');
       maxZoom = 4.2;
       padding = 36;
     } else if (lvl === 'province') {
-      bb = prefState.data ? bboxOfPrefixed(prefState.data) : bboxOfKeys(chinaGeo, [lastKey!]);
+      bb = prefFC ? bboxOfPrefixed(prefFC) : bboxOfKeys(chinaGeo, [lastKey!]);
       maxZoom = 7.4;
     } else if (lvl === 'city') {
-      bb = countyState.data ? bboxOfPrefixed(countyState.data) : prefState.data ? bboxOfKeys(prefState.data, ['m:' + code]) : null;
+      bb = countyFC ? bboxOfPrefixed(countyFC) : prefFC ? bboxOfKeys(prefFC, ['m:' + code]) : null;
       maxZoom = 8.4;
     } else if (lvl === 'county') {
-      bb = bboxOfKeys(countyState.data, ['a:' + code]) || bboxOfKeys(prefState.data, ['a:' + code]);
+      bb = bboxOfKeys(countyFC, ['a:' + code]) || bboxOfKeys(prefFC, ['a:' + code]);
       maxZoom = 9.9;
     } else {
       const area6 = code.slice(0, 6);
       bb =
-        bboxOfKeys(countyState.data, ['a:' + area6]) ||
-        bboxOfKeys(prefState.data, ['a:' + area6]) ||
-        bboxOfKeys(prefState.data, ['m:' + code.slice(0, 4)]);
+        bboxOfKeys(countyFC, ['a:' + area6]) ||
+        bboxOfKeys(prefFC, ['a:' + area6]) ||
+        bboxOfKeys(prefFC, ['m:' + code.slice(0, 4)]);
       maxZoom = 10.3;
     }
     if (bb) map.fitBounds(bb, { padding, maxZoom, bearing: 0, duration: 1200 });
