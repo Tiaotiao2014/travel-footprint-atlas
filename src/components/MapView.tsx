@@ -21,7 +21,7 @@ import {
   provinceGeoFile,
   type Level,
 } from '../lib/keys';
-import { BASEMAP_STYLE_URL, getSettings, useSettings, type BasemapId } from '../lib/settings';
+import { BASEMAP_STYLE_URL, getSettings, useRefreshStatus, useSettings, type BasemapId } from '../lib/settings';
 import { useBootStore, useUI } from '../lib/store';
 
 // MapLibre v6 以独立模块 worker 运行；显式指定 URL，避免打包器改写 import.meta.url 后找不到 worker
@@ -137,6 +137,7 @@ export default function MapView() {
   const activeLayerRef = useRef('world-fill');
   const lastFitRef = useRef('');
   const readyRef = useRef(false);
+  const chinaModeRef = useRef(false);
   const appliedBasemapRef = useRef<BasemapId | null>(null);
   /** 底图切换后自增，驱动数据回填 / 显隐 / 要素状态重新应用 */
   const [styleEpoch, setStyleEpoch] = useState(0);
@@ -153,12 +154,15 @@ export default function MapView() {
   selectedKeyRef.current = selectedKey;
   const lit = useLit();
   const basemap = useSettings((s) => s.settings.basemap);
+  const refreshEnabled = useSettings((s) => s.settings.refreshEnabled);
+  const refreshIntervalSec = useSettings((s) => s.settings.refreshIntervalSec);
 
   const ctxSig = ctxKeys.join('/');
   const lastKey = ctxKeys.length ? ctxKeys[ctxKeys.length - 1] : null;
   const lvl: Level | null = lastKey ? levelOf(lastKey) : null;
   const code = lastKey ? codeOf(lastKey) : '';
   const chinaMode = !!lastKey && !(lvl === 'country' && lastKey !== CHINA);
+  chinaModeRef.current = chinaMode;
 
   const prefFile = useMemo(() => {
     if (!chinaMode || !lvl || lvl === 'country') return null;
@@ -287,12 +291,14 @@ export default function MapView() {
         // 底图切换（setStyle）触发：重建图层，并让各 effect 重新写入数据 / 显隐 / 投影 / 要素状态
         map.on('style.load', () => {
           if (!readyRef.current) return;
+          // 按当前视图直接恢复投影，避免切换/刷新时球体与平面来回闪
+          const proj = chinaModeRef.current ? 'mercator' : 'globe';
           try {
-            map.setProjection({ type: 'globe' });
+            map.setProjection({ type: proj });
           } catch {
             /* ignore */
           }
-          projectionRef.current = null;
+          projectionRef.current = proj;
           installOverlays();
           setStyleEpoch((n) => n + 1);
         });
@@ -333,6 +339,29 @@ export default function MapView() {
       stale = true;
     };
   }, [ready, basemap]);
+
+  /* ------------------------------ 定时自动刷新 ------------------------------ */
+  useEffect(() => {
+    if (!ready || !refreshEnabled) return;
+    let busy = false;
+    const timer = window.setInterval(async () => {
+      // 仅在联网时刷新；离线时跳过本次，联网后仍按同一间隔继续
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      const m = mapRef.current;
+      if (!m || busy) return;
+      busy = true;
+      try {
+        const style = await loadStyleFor(getSettings().basemap);
+        if (mapRef.current !== m) return;
+        // setStyle 触发 style.load → 重装图层、回填足迹状态；镜头位置保持不变
+        m.setStyle(style, { diff: false });
+        useRefreshStatus.getState().markRefreshed();
+      } finally {
+        busy = false;
+      }
+    }, Math.max(5, refreshIntervalSec) * 1000);
+    return () => window.clearInterval(timer);
+  }, [ready, refreshEnabled, refreshIntervalSec]);
 
   /* --------------------------- 边界数据写入 source --------------------------- */
   useEffect(() => {
