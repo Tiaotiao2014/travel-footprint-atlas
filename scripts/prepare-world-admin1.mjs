@@ -16,9 +16,9 @@ const ZIP_URL = 'https://naciscdn.org/naturalearth/10m/cultural/ne_10m_admin_1_s
 fs.mkdirSync(CACHE, { recursive: true });
 fs.mkdirSync(OUT, { recursive: true });
 
-const TOL = Number(process.env.NE_TOL || 0.008);
-const MIN_AREA = Number(process.env.NE_MIN_AREA || 0.00008);
-const DEC = 3;
+const TOL = Number(process.env.NE_TOL || 0.0025);
+const MIN_AREA = Number(process.env.NE_MIN_AREA || 0.00005);
+const DEC = Number(process.env.NE_DEC || 4);
 
 const clean = (s) => String(s ?? '').replace(/\u0000/g, '').trim();
 
@@ -129,6 +129,16 @@ for (const f of raw.features) {
   g.used.add(keyCode);
   const props = { k: `r:${iso}:${keyCode}`, n: zh };
   if (en && en !== zh) props.e = en;
+  const typeEn = clean(p.type_en);
+  if (typeEn) props.t = typeEn;
+  const lr = Number(p.labelrank);
+  if (Number.isFinite(lr) && lr > 0) props.lr = lr;
+  const lon = Number(p.longitude);
+  const lat = Number(p.latitude);
+  if (Number.isFinite(lon) && Number.isFinite(lat) && Math.abs(lon) <= 180 && Math.abs(lat) <= 90 && (lon !== 0 || lat !== 0)) {
+    props.px = +lon.toFixed(3);
+    props.py = +lat.toFixed(3);
+  }
   g.list.push({ type: 'Feature', properties: props, geometry: geom });
 }
 

@@ -12,6 +12,7 @@
     "prepare-data": "node scripts/prepare-data.mjs",
     "gen-demo": "node scripts/gen-demo.mjs",
     "prepare-world-admin1": "node scripts/prepare-world-admin1.mjs",
+    "prepare-world-detail": "node scripts/prepare-world-detail.mjs",
     "build-cn-subcounty": "node scripts/build-cn-subcounty.mjs"
   },
   "dependencies": {

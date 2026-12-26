@@ -1,0 +1,1 @@
+{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"n":"路易港","e":"Port Louis","t":0,"r":4,"w":-595491,"c":1},"geometry":{"type":"Point","coordinates":[57.5,-20.1666]}},{"type":"Feature","properties":{"n":"居尔皮普","e":"Curepipe","t":2,"r":7,"w":19700025},"geometry":{"type":"Point","coordinates":[57.5166,-20.3162]}}]}

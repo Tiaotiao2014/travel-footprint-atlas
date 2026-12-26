@@ -1,1 +1,1 @@
-{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"k":"r:GIB:GIB_00_","n":"直布罗陀","e":"Gibraltar"},"geometry":{"type":"Polygon","coordinates":[[[-5.358,36.141],[-5.339,36.141],[-5.342,36.111],[-5.358,36.141]]]}}]}
+{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"k":"r:GIB:GIB_00_","n":"直布罗陀","e":"Gibraltar","lr":20,"px":-5.346,"py":36.129},"geometry":{"type":"Polygon","coordinates":[[[-5.3584,36.1411],[-5.3388,36.1411],[-5.342,36.1105],[-5.3502,36.1193],[-5.3584,36.1411]]]}}]}

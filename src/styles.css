@@ -4769,3 +4769,31 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     gap: 1px;
   }
 }
+
+/* 地图图例：境外城市 / 公路 */
+.sw-city {
+  border-radius: 50%;
+  background: #8e2a1b;
+  border-color: #8e2a1b;
+}
+
+.sw-road {
+  height: 2px;
+  border-radius: 1px;
+  background: #b08f63;
+  border: 0;
+}
+
+/* 地图图例：境外城市 / 公路 */
+.sw-city {
+  border-radius: 50%;
+  background: #8e2a1b;
+  border-color: #8e2a1b;
+}
+
+.sw-road {
+  height: 2px;
+  border-radius: 1px;
+  background: #b08f63;
+  border: 0;
+}

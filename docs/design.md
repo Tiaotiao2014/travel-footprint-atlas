@@ -157,9 +157,9 @@ interface RegionIntro {
 
 ### 3.4 境外一级行政区（Admin-1）
 
-- **数据**：Natural Earth 10m `ne_10m_admin_1_states_provinces`（4,596 要素，251 个 adm0 代码），筛出与项目 `world/countries.json` 对应的 229 国 **4,413** 个一级行政区（排除中国及已并入中国的台港澳），DP 抽稀（tol 0.008°、minArea 0.00008、3 位小数），输出 `public/data/world-admin1/{ISO3}.json` 与 `index.json`（ISO3 → 要素数），合计 7.0 MB。要素属性：`k`（`r:ISO3:code`）、`n`（中文名，`name_zh` 优先）、`e`（英文名，非中文时）。
+- **数据**：Natural Earth 10m `ne_10m_admin_1_states_provinces`（4,596 要素，251 个 adm0 代码），筛出与项目 `world/countries.json` 对应的 229 国 **4,442** 个一级行政区（排除中国及已并入中国的台港澳），DP 抽稀（tol 0.0025°、minArea 0.00005、4 位小数），输出 `public/data/world-admin1/{ISO3}.json` 与 `index.json`（ISO3 → 要素数），合计 13.7 MB。要素属性：`k`（`r:ISO3:code`）、`n`（中文名，`name_zh` 优先）、`e`（英文名，非中文时）、`t`（类型）、`lr`（labelrank）、`px/py`（Natural Earth 标注点经纬度）。
 - **层级规则**：`Level` 增加 `region`（一级行政区，排在国家之后）；`fullChain('r:JPN:…') = [r:…, c:JPN]`；`ctxPathFor` 返回 `[c:JPN, r:…]`；`loadAdmin1Index()` 随启动加载（小索引），世界列表对 `index[iso3] > 0` 的国家启用 `canDrill`，点击进入国家上下文。
-- **按需加载与展示**：进入有数据的外国国家时，`Explorer` 用 `loadAdmin1(iso3)` 拉取该国文件并注册名册（所属路径为国家名），列出各行（名称 + 英文名 + 三态盖章圆钮）；`MapView` 同步加载并把 source `admin1` 写入领土层，`layerMode='admin1'` 时显示 `admin1-fill` / `admin1-line`（复用足迹着色 + 选中高亮）与 `admin1-label`（3.8 级起）；境外国家继续保持球体投影，仅中国语境切平面。
+- **按需加载与展示**：进入有数据的外国国家时，`Explorer` 用 `loadAdmin1(iso3)` 拉取该国文件并注册名册（所属路径为国家名），列出各行（名称 + 英文名 + 三态盖章圆钮）；`MapView` 同步加载并把 source `admin1` 写入领土层，`layerMode='admin1'` 时显示 `admin1-fill` / `admin1-line`（复用足迹着色 + 选中高亮，线宽随缩放 0.45→1.3）与 `admin1-label`（取 `px/py` 标注点，3.1 级起，按 `lr` 排优先级）；境外国家继续保持球体投影，仅中国语境切平面。
 - **盖章与统计**：`FocusCard` 支持境外一级的盖章、日期与备注；给一级行政区盖章会经 `fullChain` 自动点亮其所属国家；左侧统计第三行在存在时显示「境外一级 n」。境外一级本身不提供下级（无 Admin-2）；没有 Admin-1 数据的国家退回原有国家级单行卡片。
 - **搜索**：境外一级暂不写入启动搜索索引（保持启动包体小）；可通过国家名进入后在列表浏览。
 
@@ -174,16 +174,19 @@ interface RegionIntro {
 
 | source | 数据 | 何时可见（`layerMode`） |
 | --- | --- | --- |
-| `world` | 全球国家面（`promoteId: 'k'`） | `world`：世界视图或选中境外国家 |
+| `world` | 全球国家面 10m（`promoteId: 'k'`，world-atlas countries-10m） | `world`：世界视图或选中境外国家 |
 | `cnprov` | 中国 34 省级面（含九段线等无 `k` 附属要素，仅描线） | `prov`：中国总览，或下级边界文件缺失时（如台湾）兜底 |
 | `pref` | 当前省级下级（地市；直辖市为区县） | `pref`：进入某省 / 直辖市 |
 | `county` | 当前地市下级（区县） | `county`：进入某地市或区县 |
 | `terrain-dem` | AWS Terrain Tiles（terrarium，0–12 级） | 非纸面且在线时安装；`terrain-hillshade` 插在底图首个 symbol 层之前，不压底图文字 |
-| `rivers` / `lakes` | Natural Earth 50m 主要河流（254 条）/ 湖泊（360 个） | 全部视图常显；线宽随缩放 0.35→2.4 |
+| `rivers` / `lakes` | Natural Earth 10m 河流（1,218 条，rank≤8）/ 湖泊（698 个，rank≤7，中文名优先） | 全部视图常显；河流分 major/mid/minor 三级线宽与缩放门槛，湖泊分级描边；`lake/river-label-*` 名称标注（4 级起） |
+| `roads` | Natural Earth 10m 主要公路（按国拆分 `world-roads/{ISO3}.json`，177 国 43,089 条） | 境外国家 / 一级上下文且数据加载后：`road-casing` / `road-major`（r≤5，4.2+）/ `road-secondary`（r6–7，5.4+）/ `road-local`（r≥8，6.8+）/ `road-label`（6.8+） |
+| `places` | Natural Earth 10m 聚落（按国拆分 `world-places/{ISO3}.json`，216 国 7,297 处） | 境外国家 / 一级上下文且数据加载后：tier0 首都/巨城（2.2+，粗体）/ tier1 区域中心（3.8+）/ tier2 一般城镇（5.3+），圆点 + 避让中文名 |
+| `country-labels` | Natural Earth 10m populated places 的国家标注锚点（`world/country-labels.json`，216 国，按面积 `w` 排序） | 非中国语境：`country-label` 大国（面积≥20 万 km²，0.9–6.2 级粗体）/ `country-label-minor` 小国（3.2–6.4 级） |
 | `pois` | 72 处地标 / 名胜（本地 `pois.json`） | 三级缩放：tier0 世界级 1.3+、tier1 国家级 2.8+、tier2 地方级 5.2+ |
 | `labels` | 已点亮省 / 市 / 区县注记点（React 按 `lit` + `centers.json` 生成） | 省 3.2+（粗体 11.5→14.5px）、市 5.2+、县 7.6+ |
 | `world`（附加层） | 同 `world` source | `china-border-line`：中国视图下加粗国界描边 |
-| `admin1` | 当前境外国家的一级行政区（`world-admin1/{ISO3}.json`） | 境外国家 / 一级上下文：`admin1-fill` + `admin1-line` + `admin1-label` |
+| `admin1` / `admin1-points` | 当前境外国家的一级行政区边界（`world-admin1/{ISO3}.json`）与标注点 | 境外国家 / 一级上下文：`admin1-fill` + `admin1-line` + `admin1-label` |
 | `town-bounds` | 当前区县的乡镇 / 街道边界（内置杭州市域） | 区县及以下且 `showTowns`：填充命中层 + 金色虚线 + 乡镇标签 |
 | `village-bounds` | 当前区县的村 / 社区边界（Voronoi 示意界） | 区县及以下且 `showVillages`：填充命中层 + 青色虚线 + 村标签 |
 
@@ -203,7 +206,8 @@ interface RegionIntro {
 | 上下文 | 投影 | 包围盒 |
 | --- | --- | --- |
 | 世界 | globe | 缓动回 `[18,24] z1.55` |
-| 境外国家 | globe | 该国边界要素 `fitBounds`，`maxZoom 4.2` |
+| 境外国家 | globe | 该国 10m 边界要素 `fitBounds`（有 Admin-1 时 padding 44），`maxZoom 5.2` |
+| 境外一级 `r:` | globe | 该一级行政区边界要素 `fitBounds`（兜底国家边界），`maxZoom 7.2` |
 | `c:CHN` | mercator | 中国省级面并集（不含九段线），`maxZoom 4.2` |
 | 省 `p` | mercator | 该省下级边界并集 → 兜底省级面，`maxZoom 7.4` |
 | 市 `m` | mercator | 区县并集 → 兜底地市面，`maxZoom 8.4` |
@@ -259,7 +263,8 @@ interface RegionIntro {
 
 ```
 npm run prepare-data          →  scripts/prepare-data.mjs          →  public/data/   (36 MB)
-npm run prepare-world-admin1  →  scripts/prepare-world-admin1.mjs  →  public/data/world-admin1/ (7 MB)
+npm run prepare-world-admin1  →  scripts/prepare-world-admin1.mjs  →  public/data/world-admin1/ (13.7 MB)
+npm run prepare-world-detail →  scripts/prepare-world-detail.mjs →  public/data/geo/{world,water,roads}.json + world-places/ + world-roads/ + world/country-labels.json
 npm run build-cn-subcounty    →  scripts/build-cn-subcounty.mjs    →  public/data/geo/towns|villages/ (2.4 MB)
   输入：china-division（npm，五级区划 2023）
         DataV.GeoAtlas（缓存于 .cache/datav，缺失自动下载）
@@ -274,21 +279,24 @@ npm run build-cn-subcounty    →  scripts/build-cn-subcounty.mjs    →  public
 | `regions/provinces.json` | 34 省级：代码、名称、WGS-84 中心、是否直辖市、各级计数 | 5 KB |
 | `regions/cities/{省2位}.json` | 30 个省的 337 个地市节点（含计数与中心） | 40 KB |
 | `regions/chunks/{key}.json` | 按需分片（366 个）：地市→区县→街道→村的压缩名册。`areas[].s` 为 `[街道后缀3位, 名称, [[村后缀3位, 名称]…]]`，完整代码由父级代码拼接（如 `330106` + `002` + `051`） | 21 MB |
-| `geo/world.json` | 世界国家边界（台港澳并入中国） | 227 KB |
+| `geo/world.json` | 世界国家边界 10m（world-atlas countries-10m，DP 0.0018°，台港澳并入中国） | 7.5 MB |
 | `geo/china-provinces.json` | 省级边界 35 要素（含九段线附属要素） | 460 KB |
 | `geo/prefectures/{省6位}.json` | 33 个省级下级边界 | 2.9 MB |
 | `geo/counties/{市6位}.json` | 329 个地市下级边界（区县） | 12 MB |
 | `search-index.json` | 4,001 条检索条目：国家 / 省 / 市 / 区县，含全拼 + 首字母 + 权重 | 364 KB |
 | `regions/centers.json` | 3,237 个注记中心点（省 34 / 地市 333 / 区县 2,870，WGS-84），供已点亮区域注记 | 80 KB |
-| `geo/water.json` | Natural Earth 50m 主要河流 254 条 + 湖泊 360 个（简化属性与坐标） | 537 KB |
+| `geo/water.json` | Natural Earth 10m 河流 1,218 条 + 湖泊 698 个（名称、等级，DP 0.0022°） | 4.0 MB |
+| `world-roads/index.json` 与 `{ISO3}.json` | Natural Earth 10m 主要公路 177 国 43,089 条（按国家拆分按需加载） | 10.3 MB |
+| `world-places/index.json` 与 `{ISO3}.json` | Natural Earth 10m populated places 216 国 7,297 处聚落（中英文名 / 等级 / 人口权重） | 1.5 MB |
+| `world/country-labels.json` | 216 国国家标注锚点（首都 / 首要聚落 + 面积权重） | 14 KB |
 | `pois.json` | 72 处地标 / 名胜（name / cat / lng / lat / tier；tier 0–2），人工整理 | 8 KB |
 | `intros.json` | 104 条地域介绍（key → geo / history / resources / culture），人工整理 | 60 KB |
 | `world/countries.json` | 247 国：ISO3、数字码、中英文名、大洲、旗帜 | 28 KB |
-| `world-admin1/index.json` 与 `{ISO3}.json` | 229 国 4,413 个境外一级行政区（GeoJSON，简化） | 7.0 MB |
+| `world-admin1/index.json` 与 `{ISO3}.json` | 229 国 4,442 个境外一级行政区（GeoJSON，tol 0.0025 / 4 位小数） | 13.7 MB |
 | `geo/towns/{区县6}.json` | 杭州市域 11 个区县（市） 163 个乡镇 / 街道边界 | 922 KB |
 | `geo/villages/{区县6}.json` | 杭州市域 11 个区县（市） 2,442 个村 / 社区边界（Voronoi 示意界） | 1.5 MB |
 
-**分片加载**：启动只取 `meta`、`provinces`、`world`、两份静态边界、`search-index`、`centers`、`water`、`pois`、`intros`、`world-admin1/index.json`（合计约 2.4 MB 未压缩）；境外一级、基层边界与区县 / 地市边界均按需拉取；进入某层级才拉 `cities/{p}.json` 或 `chunks/{key}.json` 与对应边界（几十至几百 KB）。所有加载经模块级 Promise 缓存去重，并即时写入内存名册（key → 名称 / 所属路径 / 完整路径），供卡片、面包屑、盖章使用。
+**分片加载**：启动取 `meta`、`provinces`、`world`、两份静态边界、`search-index`、`centers`、`water`（10m）、`pois`、`intros`、`world-admin1/index.json`、`world/country-labels.json`（合计约 13 MB 未压缩，主要为 10m 国界与 10m 水系）；境外一级、聚落、道路、基层边界与区县 / 地市边界均按需拉取（`world-places/{ISO3}.json`、`world-roads/{ISO3}.json`）；进入某层级才拉 `cities/{p}.json` 或 `chunks/{key}.json` 与对应边界（几十至几百 KB）。所有加载经模块级 Promise 缓存去重，并即时写入内存名册（key → 名称 / 所属路径 / 完整路径），供卡片、面包屑、盖章使用。
 
 **搜索排序**：匹配分（完全相等 < 前缀 < 拼音词前缀 < 前缀 / 汉字包含 < 拼音串包含）→ 权重（省级 5；直辖市/省会/计划单列/苏州/东莞 3；其他地市 2；其余区县 1；国家 2）→ 层级 → 名称长度。权重解决「`xihu` 同时命中本溪溪湖区与杭州西湖区」的问题。当前已加载分片的街道 / 村会并入本地检索（只做汉字匹配）。
 
@@ -487,7 +495,7 @@ npm run build-cn-subcounty    →  scripts/build-cn-subcounty.mjs    →  public
 ## 9. 已知限制
 
 1. **底图与地形需联网（或使用离线包）**：OpenFreeMap 瓦片 / 样式与 AWS 地形 DEM 为在线资源；未下载离线包时离线回退纯色纸面并跳过地形晕渲。离线包仅缓存生成时所在底图样式、指定范围 / 细节的瓦片、雪碧图与 ASCII 字形，未覆盖范围瓦片与中文标注字形可能缺失，地形不纳入离线包。
-2. **境外层级**：已支持 229 国的一级行政区（Natural Earth Admin-1，4,413 个），按需加载并可列表 / 地图着色 / 盖章；不提供境外二级（Admin-2），部分国家 / 地区无 Admin-1 数据。
+2. **境外层级与细节**：已支持 229 国的一级行政区（Natural Earth Admin-1，4,442 个），按需加载并可列表 / 地图着色 / 盖章；不提供境外二级（Admin-2），部分国家 / 地区无 Admin-1 数据。境外底图细节使用 Natural Earth 10m 数据：国界 / 水系 / 聚落 / 主要公路，其中道路仅覆盖主要干线（美国 / 加拿大 / 墨西哥较密，其他大洲以干线为主，无城市街巷；街巷细节仍由 OpenFreeMap 底图提供）；聚落中文名来自 `NAME_ZH`，缺失时退回英文 / 当地罗马字名；兴趣点仍为 `pois.json` 72 处人工地标（境外 18 处），未引入不可靠的全球 POI 数据以免虚构。
 3. **基层边界覆盖范围**：乡镇 / 街道、村 / 社区全量名录可盖章；地图边界叠加仅内置杭州市域 11 个区县（市）（163 乡镇、2,442 村），临平 / 钱塘等新区缺失；村界为村点生成的 Voronoi 示意界，非实测行政界线，不得作为权属依据；其余区县不绘制基层边界，仍定位到所属区县。
 4. **小区仅本地自录**：全国无公开小区名录可打包，故不含任何预置小区；换设备 / 多人共享需靠导出导入 JSON。同一村下可同名录入，暂无查重与排序自定义。
 5. **村级检索范围**：全量 62 万村名不入启动索引；仅在已展开的区县分片内可搜。国家 / 省 / 市 / 区县始终可拼音检索；境外一级行政区暂不进入全局搜索索引。
@@ -516,7 +524,7 @@ npm run build-cn-subcounty    →  scripts/build-cn-subcounty.mjs    →  public
 - **代码**：AGPL-3.0-or-later（见 `LICENSE`）。
 - **行政区划**：[china-division](https://www.npmjs.com/package/china-division)（国家统计局 2023 统计用区划代码，WTFPL）。
 - **中国各级边界**：[DataV.GeoAtlas](https://datav.aliyun.com/portal/school/atlas/area_selector)（按高德口径整理，本项目仅做坐标转换与抽稀）。
-- **世界国界**：[world-atlas](https://github.com/topojson/world-atlas)（Natural Earth 110m，公有领域）；[world-countries](https://github.com/mledoze/countries)（ODbL）。
+- **世界国界与境外细节**：[world-atlas](https://github.com/topojson/world-atlas)（Natural Earth 10m，公有领域）；Natural Earth 10m `populated_places` / `rivers_lake_centerlines` / `lakes` / `roads`（公有领域）；[world-countries](https://github.com/mledoze/countries)（ODbL）。
 - **底图瓦片**：[OpenFreeMap](https://openfreemap.org/) / © OpenStreetMap contributors（ODbL）。
 - **地域介绍**：`public/data/intros.json`，项目人工整理（AGPL-3.0-or-later）；表述以公开通识为准，仅供旅行图志阅读参考。
 - **境外一级行政区**：[Natural Earth](https://www.naturalearthdata.com/) 10m Admin-1 states/provinces（公有领域），经 DP 抽稀并按国拆分。

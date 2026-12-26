@@ -1,0 +1,1 @@
+{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"n":"斯坦利","e":"Stanley","t":1,"r":3,"w":9997787},"geometry":{"type":"Point","coordinates":[-57.85,-51.7]}},{"type":"Feature","properties":{"n":"福克兰群岛","e":"Fox Bay","t":2,"r":7,"w":19999880},"geometry":{"type":"Point","coordinates":[-60.087,-51.9506]}}]}

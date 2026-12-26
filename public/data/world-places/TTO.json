@@ -1,0 +1,1 @@
+{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"n":"西班牙港","e":"Port of Spain","t":0,"r":4,"w":-294934,"c":1},"geometry":{"type":"Point","coordinates":[-61.517,10.652]}},{"type":"Feature","properties":{"n":"圣费尔南多","e":"San Fernando","t":2,"r":8,"w":19833961},"geometry":{"type":"Point","coordinates":[-61.4594,10.2805]}}]}

@@ -1,0 +1,1 @@
+{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"n":"维拉港","e":"Port Vila","t":0,"r":3,"w":-44040,"c":1},"geometry":{"type":"Point","coordinates":[168.3166,-17.7334]}},{"type":"Feature","properties":{"n":"卢甘维尔","e":"Luganville","t":2,"r":7,"w":19986603},"geometry":{"type":"Point","coordinates":[167.1766,-15.5126]}}]}

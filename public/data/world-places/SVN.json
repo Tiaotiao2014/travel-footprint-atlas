@@ -1,0 +1,1 @@
+{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"n":"卢布尔雅那","e":"Ljubljana","t":0,"r":4,"w":-314807,"c":1},"geometry":{"type":"Point","coordinates":[14.515,46.0553]}},{"type":"Feature","properties":{"n":"马里博尔","e":"Maribor","t":2,"r":7,"w":19885772},"geometry":{"type":"Point","coordinates":[15.65,46.5405]}}]}

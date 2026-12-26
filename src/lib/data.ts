@@ -64,6 +64,17 @@ export interface WorldCountry {
   flag: string;
 }
 
+/** 国家标注锚点（Natural Earth 10m populated places：首都 / 首要聚落） */
+export interface CountryLabel {
+  k: string;
+  n: string;
+  e?: string;
+  lng: number;
+  lat: number;
+  /** 排序权重：面积越大越靠前（负面积） */
+  w: number;
+}
+
 export interface GeoFeature {
   type: 'Feature';
   properties: Record<string, unknown> & { k?: string; name?: string; zh?: string; c?: [number, number] };
@@ -297,6 +308,17 @@ export const loadTowns = (county6: string): Promise<FeatureCollection | null> =>
 /** 当前区县的村 / 社区边界（未内置则返回 null） */
 export const loadVillages = (county6: string): Promise<FeatureCollection | null> =>
   getJsonOptional<FeatureCollection>(`geo/villages/${county6}.json`);
+
+/** 境外聚落点位（按国家按需加载）：{ ISO3 -> FC }，无数据返回 null */
+export const loadWorldPlaces = (iso3: string): Promise<FeatureCollection | null> =>
+  getJsonOptional<FeatureCollection>(`world-places/${iso3}.json`);
+
+/** 境外主要道路（按国家按需加载）：{ ISO3 -> FC }，无数据返回 null */
+export const loadWorldRoads = (iso3: string): Promise<FeatureCollection | null> =>
+  getJsonOptional<FeatureCollection>(`world-roads/${iso3}.json`);
+
+/** 世界国家标注锚点（启动时加载，小文件） */
+export const loadCountryLabels = (): Promise<CountryLabel[]> => getJson<CountryLabel[]>('world/country-labels.json');
 
 /** 境外一级行政区索引：{ ISO3: 要素数 } */
 export const loadAdmin1Index = (): Promise<Record<string, number>> =>

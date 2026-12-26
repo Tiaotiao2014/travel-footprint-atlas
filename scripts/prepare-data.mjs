@@ -11,8 +11,9 @@
  * 数据来源：
  *   - 行政区划五级代码：npm china-division（国家统计局 2023 统计用区划代码）WTFPL
  *   - 中国各级边界：DataV.GeoAtlas（高德，GCJ-02，脚本转换为 WGS-84 并抽稀）
- *   - 世界国家边界：world-atlas（Natural Earth 110m）ISC
+ *   - 世界国家边界：world-atlas（Natural Earth 10m，由 prepare-world-detail 重写为 10m 细化版）ISC
  *   - 国家名称：world-countries（ODbL）
+ *   - 境外水系 / 道路 / 聚落：Natural Earth 10m（见 scripts/prepare-world-detail.mjs，脚本末尾自动调用）
  *
  * 用法：
  *   npm run prepare-data                 # 自动下载缺失的 DataV 文件并缓存到 .cache/datav
@@ -24,6 +25,8 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { feature } from 'topojson-client';
 import { pinyin } from 'pinyin-pro';
+import { execFileSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -585,6 +588,7 @@ if (chinaFeature && mergedIntoChina.length) {
 writeJSON(path.join(OUT, 'geo', 'world.json'), { type: 'FeatureCollection', features: worldFeatures });
 statsTotals.countries = worldList.length;
 console.log(`  国家 ${worldList.length} · 边界要素 ${worldFeatures.length}`);
+// 注：世界边界、水系、道路与聚落由 scripts/prepare-world-detail.mjs 统一重写为 Natural Earth 10m 细化版
 
 /* ------------------------------------------------------------------ */
 /* 8. 检索索引（国家 / 省 / 地市 / 区县，带拼音）                          */
@@ -761,3 +765,6 @@ async function pool(items, fn, n) {
     })
   );
 }
+
+// 境外细化数据（10m 世界边界 / 水系 / 道路 / 聚落 / 国家标注）
+execFileSync(process.execPath, [path.join(__dirname, 'prepare-world-detail.mjs')], { stdio: 'inherit' });

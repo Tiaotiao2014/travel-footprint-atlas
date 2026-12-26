@@ -10,7 +10,18 @@ import {
 } from 'maplibre-gl';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { loadAdmin1, loadCountyGeo, loadPrefGeo, loadTowns, loadVillages, type FeatureCollection, type Poi } from '../lib/data';
+import {
+  loadAdmin1,
+  loadCountyGeo,
+  loadPrefGeo,
+  loadTowns,
+  loadVillages,
+  loadWorldPlaces,
+  loadWorldRoads,
+  type CountryLabel,
+  type FeatureCollection,
+  type Poi,
+} from '../lib/data';
 import { bboxOfKeys, bboxOfPrefixed, type BBox } from '../lib/geo';
 import { useAsync, useLit } from '../lib/hooks';
 import {
@@ -72,6 +83,36 @@ function buildPoiFC(pois: Poi[]): FeatureCollection {
       type: 'Feature',
       properties: { n: p.name, c: p.cat, t: p.tier },
       geometry: { type: 'Point' as const, coordinates: [p.lng, p.lat] as [number, number] },
+    })),
+  } as unknown as FeatureCollection;
+}
+
+/** 境外一级行政区标注点：取自 Natural Earth admin1 的 label 经纬度（px/py） */
+function buildAdmin1PointsFC(fc: FeatureCollection | null | undefined): FeatureCollection {
+  if (!fc) return EMPTY_FC;
+  const features = [];
+  for (const f of fc.features) {
+    const p = f.properties || {};
+    const x = p.px;
+    const y = p.py;
+    if (typeof x !== 'number' || typeof y !== 'number') continue;
+    features.push({
+      type: 'Feature',
+      properties: { n: p.n, e: p.e, lr: typeof p.lr === 'number' ? p.lr : 9 },
+      geometry: { type: 'Point', coordinates: [x, y] },
+    });
+  }
+  return { type: 'FeatureCollection', features } as unknown as FeatureCollection;
+}
+
+/** 世界国家标注点（首都 / 首要聚落，按国土面积排序优先大国） */
+function buildCountryLabelsFC(labels: CountryLabel[]): FeatureCollection {
+  return {
+    type: 'FeatureCollection',
+    features: labels.map((c) => ({
+      type: 'Feature',
+      properties: { n: c.n, e: c.e, w: c.w },
+      geometry: { type: 'Point', coordinates: [c.lng, c.lat] },
     })),
   } as unknown as FeatureCollection;
 }
@@ -185,6 +226,7 @@ export default function MapView() {
   const chinaGeo = useBootStore((s) => s.chinaGeo);
   const centers = useBootStore((s) => s.centers);
   const admin1Index = useBootStore((s) => s.admin1Index);
+  const countryLabels = useBootStore((s) => s.countryLabels);
   const special = meta.special;
 
   const ctxKeys = useUI((s) => s.ctxKeys);
@@ -235,9 +277,19 @@ export default function MapView() {
     return null;
   }, [lastKey, admin1Index]);
 
+  // 境外聚落点位与主要道路：按国家按需加载（不随启动加载）
+  const foreignIso = useMemo(() => {
+    if (!lastKey) return null;
+    if (lastKey.startsWith('c:') && lastKey !== CHINA) return lastKey.slice(2);
+    if (lastKey.startsWith('r:')) return codeOf(lastKey).split(':')[0];
+    return null;
+  }, [lastKey]);
+
   const prefState = useAsync(prefFile, loadPrefGeo);
   const countyState = useAsync(cityFile, loadCountyGeo);
   const admin1State = useAsync(admin1Iso, loadAdmin1);
+  const placesState = useAsync(foreignIso, loadWorldPlaces);
+  const roadsState = useAsync(foreignIso, loadWorldRoads);
 
   // 区县及以下上下文：加载当前区县的乡镇 / 街道与村 / 社区边界
   const boundaryCounty = useMemo(() => {
@@ -366,30 +418,137 @@ export default function MapView() {
           }
         }
 
-        // 2) 水系：Natural Earth 50m 河流 / 湖泊
-        map.addSource('rivers', { type: 'geojson', data: detail.rivers, attribution: '水系 · Natural Earth' });
-        map.addSource('lakes', { type: 'geojson', data: detail.lakes, attribution: '湖泊 · Natural Earth' });
+        // 1.5) 境外道路（按国家按需写入 roads source；Natural Earth 10m 主要公路）
+        map.addSource('roads', { type: 'geojson', data: EMPTY_FC, attribution: '道路 · Natural Earth 10m' });
+        const roadFilter = (min: number, max?: number) =>
+          max == null ? ['>=', ['get', 'r'], min] : ['all', ['>=', ['get', 'r'], min], ['<=', ['get', 'r'], max]];
+        map.addLayer({
+          id: 'road-casing',
+          type: 'line',
+          source: 'roads',
+          minzoom: 4.2,
+          filter: roadFilter(3, 5),
+          layout: { 'line-cap': 'round', 'line-join': 'round', visibility: 'none' },
+          paint: {
+            'line-color': '#f7f0e1',
+            'line-opacity': 0.72,
+            'line-width': ['interpolate', ['linear'], ['zoom'], 4.2, 0.7, 7, 1.8, 10, 3.2, 11.5, 4.0],
+          },
+        } as never);
+        map.addLayer({
+          id: 'road-major',
+          type: 'line',
+          source: 'roads',
+          minzoom: 4.2,
+          filter: roadFilter(3, 5),
+          layout: { 'line-cap': 'round', 'line-join': 'round', visibility: 'none' },
+          paint: {
+            'line-color': '#b08f63',
+            'line-opacity': 0.82,
+            'line-width': ['interpolate', ['linear'], ['zoom'], 4.2, 0.4, 7, 1.15, 10, 2.2, 11.5, 2.8],
+          },
+        } as never);
+        map.addLayer({
+          id: 'road-secondary',
+          type: 'line',
+          source: 'roads',
+          minzoom: 5.4,
+          filter: roadFilter(6, 7),
+          layout: { 'line-cap': 'round', 'line-join': 'round', visibility: 'none' },
+          paint: {
+            'line-color': '#b9a482',
+            'line-opacity': 0.68,
+            'line-width': ['interpolate', ['linear'], ['zoom'], 5.4, 0.35, 8, 1.0, 11, 1.9],
+          },
+        } as never);
+        map.addLayer({
+          id: 'road-local',
+          type: 'line',
+          source: 'roads',
+          minzoom: 6.8,
+          filter: roadFilter(8),
+          layout: { 'line-cap': 'round', 'line-join': 'round', visibility: 'none' },
+          paint: {
+            'line-color': '#c7b79c',
+            'line-opacity': 0.52,
+            'line-width': ['interpolate', ['linear'], ['zoom'], 6.8, 0.3, 9.5, 0.85, 11.5, 1.35],
+          },
+        } as never);
+        map.addLayer({
+          id: 'road-label',
+          type: 'symbol',
+          source: 'roads',
+          minzoom: 6.8,
+          filter: ['all', ['has', 'n'], ['<=', ['get', 'r'], 7]],
+          layout: {
+            visibility: 'none',
+            'symbol-placement': 'line',
+            'text-field': ['get', 'n'],
+            'text-font': ['Noto Sans Regular'],
+            'text-size': ['interpolate', ['linear'], ['zoom'], 6.8, 9, 10, 10.5],
+            'symbol-spacing': 420,
+            'text-max-angle': 30,
+            'text-padding': 3,
+            'text-optional': true,
+          },
+          paint: { 'text-color': '#6b5942', 'text-halo-color': '#fbf5e8', 'text-halo-width': 1.5 },
+        } as never);
+
+        // 2) 水系：Natural Earth 10m 河流 / 湖泊（分级线宽 + 名称标注）
+        map.addSource('rivers', { type: 'geojson', data: detail.rivers, attribution: '水系 · Natural Earth 10m' });
+        map.addSource('lakes', { type: 'geojson', data: detail.lakes, attribution: '湖泊 · Natural Earth 10m' });
         map.addLayer({
           id: 'lakes-fill',
           type: 'fill',
           source: 'lakes',
-          paint: { 'fill-color': '#b9d5e0', 'fill-opacity': 0.78 },
+          paint: { 'fill-color': '#b9d5e0', 'fill-opacity': 0.76 },
         } as never);
         map.addLayer({
           id: 'lakes-line',
           type: 'line',
           source: 'lakes',
-          paint: { 'line-color': '#6f96a8', 'line-width': 0.6, 'line-opacity': 0.7 },
+          paint: {
+            'line-color': '#6f96a8',
+            'line-opacity': 0.72,
+            'line-width': ['interpolate', ['linear'], ['zoom'], 3, 0.4, 6, 0.65, 10, 1.1],
+          },
         } as never);
         map.addLayer({
-          id: 'rivers-line',
+          id: 'rivers-major',
           type: 'line',
           source: 'rivers',
+          filter: ['<=', ['get', 'r'], 3],
           layout: { 'line-cap': 'round', 'line-join': 'round' },
           paint: {
-            'line-color': '#6a93a6',
+            'line-color': '#5b8fa3',
+            'line-opacity': 0.7,
+            'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.45, 4, 1.0, 7, 1.8, 10, 2.8, 11.5, 3.4],
+          },
+        } as never);
+        map.addLayer({
+          id: 'rivers-mid',
+          type: 'line',
+          source: 'rivers',
+          minzoom: 3.2,
+          filter: ['all', ['>=', ['get', 'r'], 4], ['<=', ['get', 'r'], 5]],
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: {
+            'line-color': '#6a97a9',
             'line-opacity': 0.62,
-            'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.35, 4, 0.8, 7, 1.5, 10, 2.4],
+            'line-width': ['interpolate', ['linear'], ['zoom'], 3.2, 0.45, 6, 1.0, 9, 1.8, 11.5, 2.4],
+          },
+        } as never);
+        map.addLayer({
+          id: 'rivers-minor',
+          type: 'line',
+          source: 'rivers',
+          minzoom: 5.2,
+          filter: ['>=', ['get', 'r'], 6],
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: {
+            'line-color': '#7da7b7',
+            'line-opacity': 0.52,
+            'line-width': ['interpolate', ['linear'], ['zoom'], 5.2, 0.4, 8, 0.85, 11, 1.6],
           },
         } as never);
 
@@ -409,6 +568,32 @@ export default function MapView() {
         map.addSource('pref', { type: 'geojson', data: EMPTY_FC, promoteId: 'k' });
         map.addSource('county', { type: 'geojson', data: EMPTY_FC, promoteId: 'k' });
         map.addSource('admin1', { type: 'geojson', data: EMPTY_FC, promoteId: 'k', attribution: '境外一级 · Natural Earth Admin-1' });
+        map.addSource('admin1-points', { type: 'geojson', data: EMPTY_FC });
+        map.addSource('country-labels', { type: 'geojson', data: buildCountryLabelsFC(boot.countryLabels) });
+
+        const waterLabel = (id: string, source: string, filter: unknown, minzoom: number, sizeExpr: unknown, placement?: 'line', spacing?: number) => ({
+          id,
+          type: 'symbol',
+          source,
+          minzoom,
+          filter,
+          layout: {
+            'text-field': ['get', 'n'],
+            'text-font': ['Noto Sans Regular'],
+            'text-size': sizeExpr,
+            ...(placement
+              ? { 'symbol-placement': placement, 'symbol-spacing': spacing ?? 360, 'text-max-angle': 30 }
+              : { 'text-max-width': 7 }),
+            'text-padding': 3,
+            'text-optional': true,
+            ...(placement ? {} : { 'symbol-sort-key': ['get', 'r'] }),
+          },
+          paint: {
+            'text-color': '#3f7186',
+            'text-halo-color': '#f8f3e8',
+            'text-halo-width': 1.5,
+          },
+        });
 
         const layers: Array<Record<string, unknown>> = [
           fillLayer('world-fill', 'world'),
@@ -420,24 +605,110 @@ export default function MapView() {
           fillLayer('county-fill', 'county'),
           lineLayer('county-line', 'county'),
           fillLayer('admin1-fill', 'admin1'),
-          lineLayer('admin1-line', 'admin1'),
+          {
+            id: 'admin1-line',
+            type: 'line',
+            source: 'admin1',
+            layout: { 'line-join': 'round', 'line-cap': 'round' },
+            paint: {
+              'line-color': [
+                'case',
+                ['boolean', ['feature-state', 's'], false],
+                SEAL_DEEP,
+                ['boolean', ['feature-state', 'v'], false],
+                SEAL_DEEP,
+                INK_LINE,
+              ],
+              'line-opacity': [
+                'case',
+                ['boolean', ['feature-state', 's'], false],
+                1,
+                ['boolean', ['feature-state', 'v'], false],
+                0.92,
+                0.74,
+              ],
+              'line-width': [
+                'interpolate',
+                ['linear'],
+                ['zoom'],
+                3,
+                ['case', ['boolean', ['feature-state', 's'], false], 2.2, ['boolean', ['feature-state', 'v'], false], 1.5, 0.45],
+                6,
+                ['case', ['boolean', ['feature-state', 's'], false], 2.4, ['boolean', ['feature-state', 'v'], false], 1.6, 0.85],
+                9,
+                ['case', ['boolean', ['feature-state', 's'], false], 2.7, ['boolean', ['feature-state', 'v'], false], 1.8, 1.3],
+              ],
+            },
+          },
+          waterLabel('lake-label-major', 'lakes', ['all', ['has', 'n'], ['<=', ['get', 'r'], 3]], 3.8, ['interpolate', ['linear'], ['zoom'], 3.8, 9.5, 7, 11.5]),
+          waterLabel('lake-label-minor', 'lakes', ['all', ['has', 'n'], ['>=', ['get', 'r'], 4]], 5.8, ['interpolate', ['linear'], ['zoom'], 5.8, 9, 9, 11]),
+          waterLabel('river-label-major', 'rivers', ['all', ['has', 'n'], ['<=', ['get', 'r'], 3]], 4.0, ['interpolate', ['linear'], ['zoom'], 4, 9.5, 8, 11.5], 'line', 380),
+          waterLabel('river-label-minor', 'rivers', ['all', ['has', 'n'], ['>=', ['get', 'r'], 4]], 6.4, ['interpolate', ['linear'], ['zoom'], 6.4, 9, 9.5, 11], 'line', 320),
           {
             id: 'admin1-label',
             type: 'symbol',
-            source: 'admin1',
-            minzoom: 3.8,
+            source: 'admin1-points',
+            minzoom: 3.1,
             layout: {
               'text-field': ['get', 'n'],
               'text-font': ['Noto Sans Regular'],
-              'text-size': ['interpolate', ['linear'], ['zoom'], 4, 10, 7, 12.5],
-              'text-padding': 2,
+              'text-size': ['interpolate', ['linear'], ['zoom'], 3.1, 9.5, 5.5, 11.5, 8.5, 13.5],
+              'text-padding': 3,
               'text-max-width': 8,
               'text-optional': true,
+              'symbol-sort-key': ['get', 'lr'],
             },
             paint: {
-              'text-color': '#3a2f22',
-              'text-halo-color': '#fbf5e8',
+              'text-color': '#3f3324',
+              'text-halo-color': '#fbf5ec',
               'text-halo-width': 1.6,
+            },
+          },
+          {
+            id: 'country-label',
+            type: 'symbol',
+            source: 'country-labels',
+            minzoom: 0.9,
+            maxzoom: 6.2,
+            filter: ['<=', ['get', 'w'], -200000],
+            layout: {
+              'text-field': ['get', 'n'],
+              'text-font': ['Noto Sans Bold'],
+              'text-size': ['interpolate', ['linear'], ['zoom'], 0.9, 9.5, 2.6, 11.5, 4.6, 13.5],
+              'text-max-width': 7,
+              'text-letter-spacing': 0.04,
+              'text-padding': 3,
+              'text-optional': true,
+              'symbol-sort-key': ['get', 'w'],
+            },
+            paint: {
+              'text-color': '#4a3826',
+              'text-halo-color': '#fbf5e8',
+              'text-halo-width': 1.7,
+              'text-halo-blur': 0.2,
+            },
+          },
+          {
+            id: 'country-label-minor',
+            type: 'symbol',
+            source: 'country-labels',
+            minzoom: 3.2,
+            maxzoom: 6.4,
+            filter: ['>', ['get', 'w'], -200000],
+            layout: {
+              'text-field': ['get', 'n'],
+              'text-font': ['Noto Sans Regular'],
+              'text-size': ['interpolate', ['linear'], ['zoom'], 3.2, 10, 4.6, 11.5, 6.2, 12.5],
+              'text-max-width': 6,
+              'text-padding': 3,
+              'text-optional': true,
+              'symbol-sort-key': ['get', 'w'],
+            },
+            paint: {
+              'text-color': '#584836',
+              'text-halo-color': '#fbf5e8',
+              'text-halo-width': 1.5,
+              'text-halo-blur': 0.2,
             },
           },
           {
@@ -456,7 +727,7 @@ export default function MapView() {
         for (const l of layers) {
           map.addLayer(l as never);
         }
-        for (const id of ['cnprov-fill', 'cnprov-line', 'pref-fill', 'pref-line', 'county-fill', 'county-line', 'admin1-fill', 'admin1-line', 'admin1-label', 'china-border-line']) {
+        for (const id of ['cnprov-fill', 'cnprov-line', 'pref-fill', 'pref-line', 'county-fill', 'county-line', 'admin1-fill', 'admin1-line', 'admin1-label', 'country-label', 'country-label-minor', 'china-border-line']) {
           map.setLayoutProperty(id, 'visibility', 'none');
         }
 
@@ -538,6 +809,58 @@ export default function MapView() {
           'town-bounds-label',
         ]) {
           map.setLayoutProperty(id, 'visibility', 'none');
+        }
+
+        // 3.8) 境外聚落：按国家按需写入 places source（首都 / 大城市 / 一般城镇分级显示）
+        map.addSource('places', { type: 'geojson', data: EMPTY_FC, attribution: '聚落 · Natural Earth 10m' });
+        const placeDot = (id: string, tier: number, minzoom: number, radius: number, color: string) => ({
+          id,
+          type: 'circle',
+          source: 'places',
+          minzoom,
+          filter: ['==', ['get', 't'], tier],
+          layout: { visibility: 'none' },
+          paint: {
+            'circle-radius': ['interpolate', ['linear'], ['zoom'], minzoom, radius, 8, radius + 0.9, 11, radius + 1.6],
+            'circle-color': color,
+            'circle-stroke-color': '#fbf5e9',
+            'circle-stroke-width': 1.1,
+            'circle-opacity': 0.94,
+          },
+        });
+        const placeLabel = (id: string, tier: number, minzoom: number, sizeExpr: unknown, font: string) => ({
+          id,
+          type: 'symbol',
+          source: 'places',
+          minzoom,
+          filter: ['==', ['get', 't'], tier],
+          layout: {
+            visibility: 'none',
+            'text-field': ['get', 'n'],
+            'text-font': [font],
+            'text-size': sizeExpr,
+            'text-variable-anchor': ['top', 'bottom', 'left', 'right'],
+            'text-radial-offset': 0.95,
+            'text-max-width': 8,
+            'text-padding': 3,
+            'text-optional': true,
+            'symbol-sort-key': ['get', 'w'],
+          },
+          paint: {
+            'text-color': tier === 0 ? '#3a2418' : '#463829',
+            'text-halo-color': '#fbf5e8',
+            'text-halo-width': tier === 0 ? 1.8 : 1.5,
+          },
+        });
+        for (const l of [
+          placeDot('place-dot-0', 0, 2.4, 2.8, '#8e2a1b'),
+          placeDot('place-dot-1', 1, 4.0, 2.0, '#6b5a44'),
+          placeDot('place-dot-2', 2, 5.4, 1.5, '#8a7a65'),
+          placeLabel('place-label-0', 0, 2.2, ['interpolate', ['linear'], ['zoom'], 2.2, 10.5, 5, 12.5, 8.5, 14.5], 'Noto Sans Bold'),
+          placeLabel('place-label-1', 1, 3.8, ['interpolate', ['linear'], ['zoom'], 3.8, 9.5, 6.5, 11.5, 9.5, 13], 'Noto Sans Regular'),
+          placeLabel('place-label-2', 2, 5.3, ['interpolate', ['linear'], ['zoom'], 5.3, 9, 8, 10.8, 11, 12], 'Noto Sans Regular'),
+        ]) {
+          map.addLayer(l as never);
         }
 
         // 4) 地标 / 兴趣点：一级（国家级 / 世界级）与世界 / 全国视图同现；二级在更近的层级出现
@@ -782,8 +1105,18 @@ export default function MapView() {
     const map = mapRef.current;
     if (!map || !ready) return;
     (map.getSource('admin1') as GeoJSONSource | undefined)?.setData(admin1State.data ?? EMPTY_FC);
+    (map.getSource('admin1-points') as GeoJSONSource | undefined)?.setData(buildAdmin1PointsFC(admin1State.data));
     map.once('idle', () => syncRef.current());
   }, [ready, admin1State.data, styleEpoch]);
+
+  /* --------------------- 境外聚落 / 道路数据写入（按国按需） --------------------- */
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    (map.getSource('places') as GeoJSONSource | undefined)?.setData((placesState.data ?? EMPTY_FC) as never);
+    (map.getSource('roads') as GeoJSONSource | undefined)?.setData((roadsState.data ?? EMPTY_FC) as never);
+    map.once('idle', () => syncRef.current());
+  }, [ready, placesState.data, roadsState.data, styleEpoch]);
 
   /* --------------------------- 已点亮区域注记数据 --------------------------- */
   useEffect(() => {
@@ -825,6 +1158,12 @@ export default function MapView() {
     vis('admin1-fill', layerMode === 'admin1');
     vis('admin1-line', layerMode === 'admin1');
     vis('admin1-label', layerMode === 'admin1' && !!admin1State.data);
+    vis('country-label', !chinaMode && countryLabels.length > 0);
+    vis('country-label-minor', !chinaMode && countryLabels.length > 0);
+    const placesOn = !chinaMode && !!placesState.data?.features.length;
+    for (const id of ['place-dot-0', 'place-dot-1', 'place-dot-2', 'place-label-0', 'place-label-1', 'place-label-2']) vis(id, placesOn);
+    const roadsOn = !chinaMode && !!roadsState.data?.features.length;
+    for (const id of ['road-casing', 'road-major', 'road-secondary', 'road-local', 'road-label']) vis(id, roadsOn);
     vis('china-border-line', chinaMode);
     const townsOn = !!boundaryCounty && showTowns && !!townsState.data?.features.length;
     const villagesOn = !!boundaryCounty && showVillages && !!villagesState.data?.features.length;
@@ -844,7 +1183,7 @@ export default function MapView() {
         /* ignore */
       }
     }
-  }, [ready, layerMode, chinaMode, admin1State.data, boundaryCounty, showTowns, showVillages, townsState.data, villagesState.data, styleEpoch]);
+  }, [ready, layerMode, chinaMode, admin1State.data, countryLabels, placesState.data, roadsState.data, boundaryCounty, showTowns, showVillages, townsState.data, villagesState.data, styleEpoch]);
 
   /* ------------------------------- 要素状态同步 ------------------------------- */
   useEffect(() => {
@@ -897,9 +1236,13 @@ export default function MapView() {
     if (!chinaMode) {
       if (!lastKey) {
         map.easeTo({ center: [92, 24], zoom: 1.55, bearing: 0, duration: 1100 });
+      } else if (lastKey.startsWith('r:')) {
+        const iso = codeOf(lastKey).split(':')[0];
+        const bb = bboxOfKeys(admin1State.data, [lastKey]) || bboxOfKeys(worldGeo, ['c:' + iso]);
+        if (bb) map.fitBounds(bb, { padding: 56, maxZoom: 7.2, bearing: 0, duration: 1200 });
       } else {
         const bb = bboxOfKeys(worldGeo, [lastKey]);
-        if (bb) map.fitBounds(bb, { padding: admin1Iso ? 50 : 90, maxZoom: admin1Iso ? 4.8 : 4.2, bearing: 0, duration: 1200 });
+        if (bb) map.fitBounds(bb, { padding: admin1Iso ? 44 : 72, maxZoom: admin1Iso ? 5.8 : 5.2, bearing: 0, duration: 1200 });
       }
       return;
     }
@@ -1029,6 +1372,22 @@ export default function MapView() {
             水系
           </span>
           <span>
+            <i className="sw sw-city" />
+            城市
+          </span>
+          <span>
+            <i className="sw sw-road" />
+            公路
+          </span>
+          <span>
+            <i className="sw sw-city" />
+            城市
+          </span>
+          <span>
+            <i className="sw sw-road" />
+            公路
+          </span>
+          <span>
             <i className="sw sw-relief" />
             地形晕渲
           </span>
@@ -1041,7 +1400,7 @@ export default function MapView() {
             村界
           </span>
         </div>
-        <div className="legend-credit">底图 OpenFreeMap · 水系 / 国界 Natural Earth · 地形 AWS Terrain · 边界 DataV.GeoAtlas</div>
+        <div className="legend-credit">底图 OpenFreeMap · 水系 / 道路 / 国界 / 聚落 Natural Earth 10m · 地形 AWS Terrain · 边界 DataV.GeoAtlas</div>
       </div>
     </>
   );
