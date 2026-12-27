@@ -552,4 +552,8 @@ export const EN: Record<string, string> = {
   "地名或译文缺失：缺少译文时自动回退简体中文；境外道路 / 小区等仅覆盖已收录范围。": "Missing names or translations fall back to Simplified Chinese; foreign roads/communities cover only available data.",
   "需要重新查看引导：随时在「设置 → 帮助与使用说明」点击「重新查看新手导览」。": "To revisit the guide, click Replay beginner tour under Settings → Help & User Guide.",
 
+  "选择界面语言": "Choose your language",
+  "选择后界面文案与新手导览将使用该语言，之后可在设置中随时更改。": "The interface text and beginner tour will use this language; you can change it later in Settings.",
+  "点击任意语言即可开始 · Click any language to continue": "Click any language to continue",
+  "界面语言：简体中文、繁體中文、English、日本語、한국어、Español、Français、Deutsch，切换后立即生效并自动保存。": "Language: Simplified Chinese, Traditional Chinese, English, Japanese, Korean, Spanish, French, German — applied immediately and saved automatically.",
 };

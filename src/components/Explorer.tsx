@@ -13,7 +13,7 @@ import {
 import { fullPathOf, nameOf, useRegistryVersion } from '../lib/registry';
 import { stampAt, useBootStore, useTrips, useUI } from '../lib/store';
 import { useSettings } from '../lib/settings';
-import { useT, useLang, localizeName, localeTag } from '../lib/i18n';
+import { useT, useLang, localizeName, localeTag, usesWesternNames } from '../lib/i18n';
 import RegionIntro from './RegionIntro';
 
 interface Row {
@@ -121,7 +121,7 @@ export default function Explorer() {
         const row: Row = {
           key,
           name: localizeName(lang, c.zh, c.en, c.zh),
-          sub: lang === 'en' ? undefined : c.en,
+          sub: usesWesternNames(lang) ? undefined : c.en,
           level: 'country',
           canDrill: c.iso3 === 'CHN' || (admin1Index[c.iso3] ?? 0) > 0,
         };
@@ -155,7 +155,7 @@ export default function Explorer() {
               const k = String(f.properties.k);
               const n = String(f.properties.n ?? '');
               const e = typeof f.properties.e === 'string' && f.properties.e !== n ? f.properties.e : undefined;
-              return { key: k, name: localizeName(lang, n, e, n), sub: lang === 'en' ? undefined : e, level: 'region' as Level, canDrill: false };
+              return { key: k, name: localizeName(lang, n, e, n), sub: usesWesternNames(lang) ? undefined : e, level: 'region' as Level, canDrill: false };
             }),
           },
         ];
@@ -164,7 +164,7 @@ export default function Explorer() {
       } else {
         groups = [
           {
-            rows: [{ key: lastKey!, name: localizeName(lang, world.find((c) => c.iso3 === lastKey!.slice(2))?.zh ?? nameOf(lastKey!), world.find((c) => c.iso3 === lastKey!.slice(2))?.en, nameOf(lastKey!)), sub: lang === 'en' ? undefined : t('国家级打卡 · 暂无下级区划数据'), level: 'country', canDrill: false }],
+            rows: [{ key: lastKey!, name: localizeName(lang, world.find((c) => c.iso3 === lastKey!.slice(2))?.zh ?? nameOf(lastKey!), world.find((c) => c.iso3 === lastKey!.slice(2))?.en, nameOf(lastKey!)), sub: usesWesternNames(lang) ? undefined : t('国家级打卡 · 暂无下级区划数据'), level: 'country', canDrill: false }],
           },
         ];
         hint = t('该国家 / 地区暂未收录下级行政区划；可直接盖章。中国境内可一路下钻到乡镇、村与小区。');

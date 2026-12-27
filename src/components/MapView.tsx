@@ -51,7 +51,7 @@ import {
   type BasemapId,
 } from '../lib/settings';
 import { useBootStore, useUI } from '../lib/store';
-import { useT, useLang } from '../lib/i18n';
+import { useT, useLang, usesWesternNames } from '../lib/i18n';
 
 // MapLibre v6 以独立模块 worker 运行；显式指定 URL，避免打包器改写 import.meta.url 后找不到 worker
 setWorkerUrl(maplibreWorkerUrl);
@@ -587,7 +587,7 @@ export default function MapView() {
           minzoom,
           filter,
           layout: {
-            'text-field': initLang === 'en' ? ['coalesce', ['get', 'e'], ['get', 'n']] : ['get', 'n'],
+            'text-field': initLang !== 'zh' && initLang !== 'zh-TW' ? ['coalesce', ['get', 'e'], ['get', 'n']] : ['get', 'n'],
             'text-font': ['Noto Sans Regular'],
             'text-size': sizeExpr,
             ...(placement
@@ -659,7 +659,7 @@ export default function MapView() {
             source: 'admin1-points',
             minzoom: 3.1,
             layout: {
-              'text-field': initLang === 'en' ? ['coalesce', ['get', 'e'], ['get', 'n']] : ['get', 'n'],
+              'text-field': initLang !== 'zh' && initLang !== 'zh-TW' ? ['coalesce', ['get', 'e'], ['get', 'n']] : ['get', 'n'],
               'text-font': ['Noto Sans Regular'],
               'text-size': ['interpolate', ['linear'], ['zoom'], 3.1, 9.5, 5.5, 11.5, 8.5, 13.5],
               'text-padding': 3,
@@ -681,7 +681,7 @@ export default function MapView() {
             maxzoom: 6.2,
             filter: ['<=', ['get', 'w'], -200000],
             layout: {
-              'text-field': initLang === 'en' ? ['coalesce', ['get', 'e'], ['get', 'n']] : ['get', 'n'],
+              'text-field': initLang !== 'zh' && initLang !== 'zh-TW' ? ['coalesce', ['get', 'e'], ['get', 'n']] : ['get', 'n'],
               'text-font': ['Noto Sans Bold'],
               'text-size': ['interpolate', ['linear'], ['zoom'], 0.9, 9.5, 2.6, 11.5, 4.6, 13.5],
               'text-max-width': 7,
@@ -705,7 +705,7 @@ export default function MapView() {
             maxzoom: 6.4,
             filter: ['>', ['get', 'w'], -200000],
             layout: {
-              'text-field': initLang === 'en' ? ['coalesce', ['get', 'e'], ['get', 'n']] : ['get', 'n'],
+              'text-field': initLang !== 'zh' && initLang !== 'zh-TW' ? ['coalesce', ['get', 'e'], ['get', 'n']] : ['get', 'n'],
               'text-font': ['Noto Sans Regular'],
               'text-size': ['interpolate', ['linear'], ['zoom'], 3.2, 10, 4.6, 11.5, 6.2, 12.5],
               'text-max-width': 6,
@@ -845,7 +845,7 @@ export default function MapView() {
           filter: ['==', ['get', 't'], tier],
           layout: {
             visibility: 'none',
-            'text-field': getSettings().language === 'en' ? ['coalesce', ['get', 'e'], ['get', 'n']] : ['get', 'n'],
+            'text-field': getSettings().language !== 'zh' && getSettings().language !== 'zh-TW' ? ['coalesce', ['get', 'e'], ['get', 'n']] : ['get', 'n'],
             'text-font': [font],
             'text-size': sizeExpr,
             'text-variable-anchor': ['top', 'bottom', 'left', 'right'],
@@ -940,7 +940,7 @@ export default function MapView() {
           minzoom,
           filter: ['==', ['get', 'r'], rank],
           layout: {
-            'text-field': getSettings().language === 'en' ? ['coalesce', ['get', 'e'], ['get', 'n']] : ['get', 'n'],
+            'text-field': getSettings().language !== 'zh' && getSettings().language !== 'zh-TW' ? ['coalesce', ['get', 'e'], ['get', 'n']] : ['get', 'n'],
             'text-font': [font],
             'text-size': sizeExpr,
             'text-padding': 2,
@@ -1198,8 +1198,8 @@ export default function MapView() {
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
-    const en = lang === 'en';
-    const bilingual = en ? ['coalesce', ['get', 'e'], ['get', 'n']] : ['get', 'n'];
+    const useEn = usesWesternNames(lang);
+    const bilingual = useEn ? ['coalesce', ['get', 'e'], ['get', 'n']] : ['get', 'n'];
     const named = ['get', 'n'];
     const set = (id: string, expr: unknown, fallback = true) => {
       if (!map.getLayer(id)) return;

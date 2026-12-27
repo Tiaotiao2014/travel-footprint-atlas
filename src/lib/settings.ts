@@ -8,6 +8,7 @@ import { createSafeJSONStorage } from './safeStorage';
  */
 
 import type { Language } from './i18n';
+import { LANGUAGE_IDS } from './i18n';
 
 export type BasemapId = 'positron' | 'liberty' | 'bright' | 'paper';
 export type HomeView = 'world' | 'china';
@@ -15,6 +16,8 @@ export type HomeView = 'world' | 'china';
 export interface Settings {
   /** 界面语言：默认简体中文，缺少译文时回退中文 */
   language: Language;
+  /** 是否已在首次启动时选择过界面语言 */
+  languageChosen: boolean;
   /** 是否已完成 / 跳过首次新手导览 */
   tourSeen: boolean;
   /** 底图样式 */
@@ -39,6 +42,7 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   language: 'zh',
+  languageChosen: false,
   tourSeen: false,
   basemap: 'positron',
   homeView: 'world',
@@ -79,7 +83,10 @@ export function localDateKey(d: Date = new Date()): string {
 function sanitizeSettings(raw: unknown): Settings {
   const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   return {
-    language: r.language === 'en' || r.language === 'zh' ? r.language : DEFAULT_SETTINGS.language,
+    language: LANGUAGE_IDS.includes(r.language as Language) ? (r.language as Language) : DEFAULT_SETTINGS.language,
+    languageChosen: typeof r.languageChosen === 'boolean'
+        ? r.languageChosen
+        : (typeof r.tourSeen === 'boolean' && r.tourSeen) || (typeof r.language === 'string' && r.language !== 'zh'),
     tourSeen: typeof r.tourSeen === 'boolean' ? r.tourSeen : DEFAULT_SETTINGS.tourSeen,
     basemap: BASEMAP_IDS.includes(r.basemap as BasemapId) ? (r.basemap as BasemapId) : DEFAULT_SETTINGS.basemap,
     homeView: r.homeView === 'china' || r.homeView === 'world' ? r.homeView : DEFAULT_SETTINGS.homeView,
@@ -115,10 +122,10 @@ export const useSettings = create<SettingsState>()(
     }),
     {
       name: 'xingji.settings.v1',
-      version: 4,
+      version: 5,
       storage: createSafeJSONStorage<SettingsState>() as never,
       partialize: (s) => ({ settings: s.settings }),
-      // v1 → v2 → v3 → v4：v3 增 language（缺失回落 zh），v4 增 tourSeen（首次导览标记）；旧 interval 字段由 sanitize 丢弃
+      // v1 → v2 → v3 → v4 → v5：v3 增 language，v4 增 tourSeen，v5 增 languageChosen（首次选语言）；旧 interval 字段由 sanitize 丢弃
       migrate: (persisted) => persisted as { settings: Settings },
       merge: (persisted, current) => ({
         ...current,

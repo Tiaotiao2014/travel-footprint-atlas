@@ -4,7 +4,7 @@ import { useAsync } from '../lib/hooks';
 import { chunkKeyFor, ctxPathFor, levelOf, CHINA, type Level } from '../lib/keys';
 import { getNode } from '../lib/registry';
 import { useBootStore, useTrips, useUI } from '../lib/store';
-import { useLang, useT, localizeName, type Language } from '../lib/i18n';
+import { useLang, useT, localizeName, usesWesternNames, type Language } from '../lib/i18n';
 
 interface Result {
   k: string;
@@ -96,7 +96,7 @@ function pathLabel(r: Result, t: (s: string) => string, lang: Language, worldEn:
     const c = worldEn.get(r.k.slice(2));
     const name = c ? localizeName(lang, c.zh, c.en, c.zh) : n?.name;
     if (!name) return t('国家');
-    return lang === 'en' ? `${name} · ${t('国家')}` : `${n?.path ?? ''} · ${t('国家')}`.replace(/^ · /, '');
+    return usesWesternNames(lang) ? `${name} · ${t('国家')}` : `${n?.path ?? ''} · ${t('国家')}`.replace(/^ · /, '');
   }
   if (r.level === 'province') return t('中国');
   return t('中国') + ' / ' + r.p.split(' ').filter(Boolean).join(' / ');

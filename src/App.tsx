@@ -7,6 +7,7 @@ import Sidebar from './components/Sidebar';
 import SettingsDialog from './components/SettingsDialog';
 import XiaoquDialog from './components/XiaoquDialog';
 import OnboardingTour from './components/OnboardingTour';
+import FirstRunLanguageDialog from './components/FirstRunLanguageDialog';
 import GuideDialog from './components/GuideDialog';
 import { useSettings } from './lib/settings';
 import { CHINA } from './lib/keys';
@@ -20,6 +21,7 @@ export default function App() {
   const ready = useBootStore((s) => s.ready);
   const error = useBootStore((s) => s.error);
   const tourSeen = useSettings((s) => s.settings.tourSeen);
+  const languageChosen = useSettings((s) => s.settings.languageChosen);
 
   const homeAppliedRef = useRef(false);
 
@@ -28,11 +30,11 @@ export default function App() {
     void initPersistence();
   }, []);
 
-  // 首次打开自动开始新手导览（仅一次；跳过或完成后写入设置）
+  // 首次打开先选语言，选定后再自动开始对应语言的新手导览（仅一次；跳过或完成后写入设置）
   useEffect(() => {
-    if (!ready || tourSeen || useUI.getState().tourOpen) return;
+    if (!ready || !languageChosen || tourSeen || useUI.getState().tourOpen) return;
     useUI.getState().openTour();
-  }, [ready, tourSeen]);
+  }, [ready, languageChosen, tourSeen]);
 
   // 启动视图偏好：仅在本次打开后首次就绪时应用一次
   useEffect(() => {
@@ -98,6 +100,7 @@ export default function App() {
         <XiaoquDialog />
         <SettingsDialog />
         <PersistenceDialog />
+        <FirstRunLanguageDialog />
         <GuideDialog />
         <OnboardingTour />
       </main>

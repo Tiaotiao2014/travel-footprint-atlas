@@ -60,7 +60,7 @@ export default function RegionIntro({ regionKey, compact = false }: Props) {
           {FACETS.map(([field, label]) => (
             <div className="ri-item" key={field}>
               <dt>{t(label)}</dt>
-              <dd>{(lang === 'en' ? introEn?.[field] || introZh?.[field] : introZh?.[field] || introEn?.[field]) ?? ''}</dd>
+              <dd>{(lang === 'zh' || lang === 'zh-TW' ? introZh?.[field] || introEn?.[field] : introEn?.[field] || introZh?.[field]) ?? ''}</dd>
             </div>
           ))}
         </dl>

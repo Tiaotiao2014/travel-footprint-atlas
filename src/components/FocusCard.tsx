@@ -1,5 +1,5 @@
 import { useLit } from '../lib/hooks';
-import { useLang, useT, localizeName } from '../lib/i18n';
+import { useLang, useT, localizeName, localeTag } from '../lib/i18n';
 import { CHINA, codeOf, ctxPathFor, LEVEL_HINT, LEVEL_LABEL, levelOf } from '../lib/keys';
 import { getNode, useRegistryVersion } from '../lib/registry';
 import { stampAt, useBootStore, useTrips, useUI } from '../lib/store';
@@ -47,7 +47,7 @@ export default function FocusCard() {
     ? ([ 
         [t('类别'), xq.category ? t(xq.category) : undefined],
         [t('建成年份'), xq.builtYear ? t('{y} 年', { y: xq.builtYear }) : undefined],
-        [t('户数'), xq.households != null ? t('{n} 户', { n: xq.households.toLocaleString(lang === 'en' ? 'en-US' : 'zh-CN') }) : undefined],
+        [t('户数'), xq.households != null ? t('{n} 户', { n: xq.households.toLocaleString(localeTag(lang)) }) : undefined],
         [t('详细地址'), xq.address],
         [t('开发商 / 物业'), xq.developer],
       ].filter(([, v]) => !!v) as Array<[string, string]>)
