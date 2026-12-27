@@ -66,7 +66,15 @@ npm install
 npm run dev        # http://127.0.0.1:5173
 ```
 
-Windows 用户也可以直接双击项目根目录的 `start.bat`：脚本会检查 Node.js / 依赖（首次自动 `npm install`），启动本地服务并自动打开浏览器；关闭窗口或按 `Ctrl+C` 停止。
+也可以直接使用项目根目录的一键启动脚本（均会检查 Node.js / 依赖，首次自动 `npm install`，启动本地服务并自动打开浏览器；关闭窗口或按 `Ctrl+C` 停止）：
+
+| 系统 | 启动方式 |
+| --- | --- |
+| Windows | 双击 `start.bat`（或命令行 `start.bat --no-open` 不弹浏览器） |
+| macOS | 双击 `start.command`（首次若被 Gatekeeper 拦截，右键 → 打开；或终端执行 `./start.command`） |
+| Linux | 终端执行 `./start.sh`（或 `bash start.sh`；文件管理器里选择「在终端运行」也可），`--no-open` 不弹浏览器 |
+
+三个脚本逻辑一致，仅平台语法不同；均为纯前端静态资源 + 本地 Vite 服务，macOS / Linux 无需额外系统依赖。自动写盘（本地数据文件夹绑定）依赖桌面 Chromium 内核浏览器（Chrome / Edge）的 File System Access API；Safari / Firefox 下自动降级为浏览器存储 + 设置页手动导出 / 导入 JSON。
 
 仓库已包含构建好的静态数据（`public/data`，约 72 MB），克隆后可直接运行，无需先跑数据管线。
 
