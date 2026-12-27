@@ -389,7 +389,7 @@ npm run build-cn-subcounty    →  scripts/build-cn-subcounty.mjs    →  public
 ### 6.2.1 撤销 / 重做、愿望清单、收藏与时间线
 
 - **撤销 / 重做**：`useTrips` 内存历史栈 `past / future`（最多 40 步），所有写操作（盖章、改日期备注、小区增删改、愿望切换、导入、示例、清空）先 `pushHistory`；连续输入（`visit:<key>` / `xq:<key>`）900ms 内合并为一步。`undo()` / `redo()` 回放快照并恢复小区名册；外部载入（文件 / 导入 / 历史恢复）调用 `resetTripHistory()` 清空。全局快捷键 `Ctrl/Cmd+Z`、`Ctrl/Cmd+Shift+Z`、`Ctrl+Y`（输入框内跳过）；侧栏 ↶ / ↷ 按钮同源。持久化订阅同时监听 `wishlist` 引用，保证改动触发 `updatedAt` 与自动写盘。
-- **愿望清单**：`wishlist` 独立于访问足迹存储（`WishItem`），详情卡片「☆ 想去」切换；地图为 5 个面图层各加一条 `wish-*` line 层（`feature-state.w` 经透明度表达式显隐——MapLibre 不允许 filter 使用 feature-state），金色虚线描边，并按 区县→地市→省→国家 回溯；导出 / 导入 / 历史版本全部纳入 v4。
+- **愿望清单**：`wishlist` 独立于访问足迹存储（`WishItem`），详情卡片「☆ 想去」切换；「清空足迹」只清空 `visits` / `xiaoqu`、保留愿望清单；持久化空数据 / 新者优先判断计入 `wishlist` 数量；「清空足迹」只清空 `visits` / `xiaoqu`、保留愿望清单；持久化空数据 / 新者优先判断计入 `wishlist` 数量；地图为 5 个面图层各加一条 `wish-*` line 层（`feature-state.w` 经透明度表达式显隐——MapLibre 不允许 filter 使用 feature-state），金色虚线描边，并按 区县→地市→省→国家 回溯；导出 / 导入 / 历史版本全部纳入 v4。
 - **收藏与最近访问**：`src/lib/nav.ts`（`xingji.nav.v1`）存 key 列表；`useUI.navigate / select` 自动记录最近访问（上限 8）；侧栏搜索框下方渲染快捷标签（★ 收藏 / 最近），点击经 `ctxPathFor` 恢复上下文。
 - **年度回顾与成就**：`TimelineDialog`（`timelineOpen`）按年 / 月统计足迹、柱状分布、时间线分组；14 项成就由 `visits` / `lit` / `xiaoqu` / 国家大洲汇总计算；`canvas 1200×1600` 纯本地生成 PNG 海报（标题、概览、逐年 / 月度柱状图、代表性足迹、成就、页脚）并触发下载；海报文案接入 i18n（未覆盖语种回退简体中文）。
 - **历史版本**：`writeSnapshot` 写入主文件前，把上一版有效主文件另存为 `xingji-atlas-hist-<updatedAt>.json`，按时间戳保留最近 10 份（依赖目录句柄 `entries()` / `removeEntry()`，不支持时静默跳过）；`listBackupHistory` / `restoreBackupHistory` 供数据面板列出与回滚，恢复时当前数据会先进入备份与历史。

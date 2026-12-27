@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { useTrips, resetTripHistory } from './store';
+import { batchTripHistory, useTrips, resetTripHistory } from './store';
 import { useStorageHealth } from './safeStorage';
 import { sanitizeVisit, visitIssue, sanitizeWish, wishIssue, type WishItem } from './records';
 import { sanitizeXiaoqu, syncXiaoquRegistry, xiaoquIssue, type Xiaoqu } from './xiaoqu';
@@ -725,7 +725,7 @@ async function loadFromDir(dir: DirHandleLike, now = Date.now()): Promise<LoadOu
     if (bakText) {
       try {
         const parsed = await tryParse(bakText);
-        if (parsed.visitCount + parsed.xiaoquCount > 0 || Object.keys(parsed.visits).length === 0) {
+        if (parsed.visitCount + parsed.xiaoquCount + parsed.wishCount > 0 || Object.keys(parsed.visits).length === 0) {
           try {
             await writeDirFile(dir, DATA_FILE, bakText);
           } catch {
@@ -750,8 +750,8 @@ async function loadFromDir(dir: DirHandleLike, now = Date.now()): Promise<LoadOu
   }
 }
 
-function snapshotCounts(visits: Record<string, Visit>, xiaoqu: Record<string, Xiaoqu>): number {
-  return Object.keys(visits).length + Object.keys(xiaoqu).length;
+function snapshotCounts(visits: Record<string, Visit>, xiaoqu: Record<string, Xiaoqu>, wishlist: Record<string, WishItem> = {}): number {
+  return Object.keys(visits).length + Object.keys(xiaoqu).length + Object.keys(wishlist).length;
 }
 
 function applyParsed(parsed: ParsedUserData, opts: { bumpTimestamp?: boolean } = {}): void {
@@ -1013,7 +1013,7 @@ async function ensurePermission(dir: DirHandleLike, request: boolean): Promise<P
 async function loadOrSyncDir(dir: DirHandleLike, manual: boolean): Promise<void> {
   const outcome = await loadFromDir(dir);
   const st = useTrips.getState();
-  const localCount = snapshotCounts(st.visits, st.xiaoqu);
+  const localCount = snapshotCounts(st.visits, st.xiaoqu, st.wishlist);
 
   if (outcome.status === 'missing') {
     // 目录内还没有数据文件：把本机数据写进去（包括空数据，建立固定文件）
@@ -1032,7 +1032,7 @@ async function loadOrSyncDir(dir: DirHandleLike, manual: boolean): Promise<void>
   }
 
   const parsed = outcome.parsed;
-  const fileCount = parsed.visitCount + parsed.xiaoquCount;
+  const fileCount = parsed.visitCount + parsed.xiaoquCount + parsed.wishCount;
   if (outcome.recoveredFromBackup) {
     applyParsed(parsed);
     usePersistence.setState({
@@ -1387,11 +1387,14 @@ export async function applyUserDataImport(parsed: ParsedUserData, mode: 'merge' 
     if (dirHandle && usePersistence.getState().fileState === 'ready') await saveToBoundFolderNow();
   } else {
     // 先写入小区实体再写入足迹 / 愿望；不存在的 key 新增、已存在的 key 以文件记录覆盖
-    useTrips.getState().importXiaoqu(Object.values(parsed.xiaoqu));
-    useTrips.getState().importMany(Object.values(parsed.visits));
-    if (Object.keys(parsed.wishlist ?? {}).length) {
-      useTrips.getState().importWishlist(Object.values(parsed.wishlist));
-    }
+    // 多次 store 更新合并且只记录一步撤销
+    batchTripHistory(() => {
+      useTrips.getState().importXiaoqu(Object.values(parsed.xiaoqu));
+      useTrips.getState().importMany(Object.values(parsed.visits));
+      if (Object.keys(parsed.wishlist ?? {}).length) {
+        useTrips.getState().importWishlist(Object.values(parsed.wishlist));
+      }
+    });
   }
   return {
     ...preview,
@@ -1436,7 +1439,7 @@ export interface ExportResult {
   updatedAt: number;
 }
 
-/** 生成并触发下载 v3 JSON 数据文件（含 SHA-256 校验摘要） */
+/** 生成并触发下载 v4 JSON 数据文件（含愿望清单与 SHA-256 校验摘要） */
 export async function downloadUserDataFile(filename?: string): Promise<ExportResult> {
   const file = await buildUserDataFile();
   const text = JSON.stringify(file, null, 2);

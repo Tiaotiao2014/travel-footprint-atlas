@@ -1258,6 +1258,8 @@ export default function MapView() {
       };
       const apply = (source: string, fc: FeatureCollection | null | undefined) => {
         if (!fc) return;
+        // 底图样式切换 / 重建期间 source 可能尚未装载，避免 setFeatureState 报错
+        if (!m.getSource(source)) return;
         for (const f of fc.features) {
           const k = f.properties?.k;
           if (typeof k !== 'string' || !k) continue;

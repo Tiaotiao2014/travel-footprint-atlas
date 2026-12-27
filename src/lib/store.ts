@@ -51,6 +51,9 @@ interface DataSnapshot {
 }
 
 const MAX_HISTORY = 40;
+/** 批量操作（示例、合并导入等）期间抑制逐条写入历史，由外层统一记录一步 */
+let historyBatchDepth = 0;
+let historyCoalesceReset = false;
 
 interface TripsState {
   visits: Record<string, Visit>;
@@ -105,6 +108,11 @@ export const useTrips = create<TripsState>()(
         return { visits: s.visits, xiaoqu: s.xiaoqu, wishlist: s.wishlist };
       };
       const pushHistory = (coalesceTag?: string) => {
+        if (historyBatchDepth > 0) return;
+        if (historyCoalesceReset) {
+          historyCoalesceReset = false;
+          historyMeta = null;
+        }
         const now = Date.now();
         if (coalesceTag && historyMeta && historyMeta.tag === coalesceTag && now - historyMeta.at < 900) {
           historyMeta.at = now;
@@ -319,7 +327,8 @@ export const useTrips = create<TripsState>()(
       },
       clear() {
         pushHistory();
-        set({ visits: {}, xiaoqu: {}, wishlist: {} });
+        // 清空足迹 / 小区不清除愿望清单（愿望清单为独立计划数据，可单独逐项移除）
+        set({ visits: {}, xiaoqu: {} });
         syncXiaoquRegistry({});
       },
     };
@@ -505,8 +514,25 @@ export const useUI = create<UIState>()((set) => ({
   },
 }));
 
+/** 将一组连续 store 改动合并为一步撤销记录（示例载入、合并导入） */
+export function batchTripHistory(fn: () => void): void {
+  const s = useTrips.getState();
+  useTrips.setState({
+    past: [...s.past.slice(-(MAX_HISTORY - 1)), { visits: s.visits, xiaoqu: s.xiaoqu, wishlist: s.wishlist }],
+    future: [],
+  });
+  historyBatchDepth += 1;
+  try {
+    fn();
+  } finally {
+    historyBatchDepth -= 1;
+    historyCoalesceReset = true;
+  }
+}
+
 /** 外部载入数据（文件 / 导入 / 历史恢复）时清空撤销栈 */
 export function resetTripHistory(): void {
+  historyCoalesceReset = true;
   useTrips.setState({ past: [], future: [] });
 }
 

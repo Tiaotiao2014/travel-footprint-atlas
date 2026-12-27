@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useBootStore, useTrips, useUI } from '../lib/store';
 import { useLit } from '../lib/hooks';
 import { useLang, useT, localizeName, localeTag } from '../lib/i18n';
-import { LEVEL_LABEL } from '../lib/keys';
+import { LEVEL_LABEL, buildLitSet } from '../lib/keys';
 
 interface Achievement {
   id: string;
@@ -12,8 +12,6 @@ interface Achievement {
   current: number;
   target: number;
 }
-
-const MONTHS = ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'];
 
 export default function TimelineDialog() {
   const t = useT();
@@ -61,6 +59,11 @@ export default function TimelineDialog() {
     return [...set].sort((a, b) => b.localeCompare(a));
   }, [allVisits]);
 
+  // 数据变化后若当前选中的年份已不存在，回到「全部」
+  useEffect(() => {
+    if (year !== 'all' && !years.includes(year)) setYear('all');
+  }, [years, year]);
+
   const filtered = useMemo(() => {
     const list = year === 'all' ? allVisits : allVisits.filter((v) => (v.date ?? '').startsWith(year));
     return [...list].sort((a, b) => {
@@ -70,6 +73,20 @@ export default function TimelineDialog() {
       return b.createdAt - a.createdAt;
     });
   }, [allVisits, year]);
+
+  const periodStats = useMemo(() => {
+    const litSet = meta ? buildLitSet(filtered.map((v) => v.key), meta.special) : new Set<string>();
+    let province = 0;
+    let city = 0;
+    let county = 0;
+    for (const k of litSet) {
+      if (k[0] === 'p') province += 1;
+      else if (k[0] === 'm') city += 1;
+      else if (k[0] === 'a') county += 1;
+    }
+    const country = filtered.filter((v) => v.level === 'country').length;
+    return { country, province, city, county };
+  }, [filtered, meta]);
 
   const stats = useMemo(() => {
     let country = 0;
@@ -121,11 +138,15 @@ export default function TimelineDialog() {
           if (m >= 1 && m <= 12) counts[m - 1] += 1;
         }
       }
-      for (let i = 0; i < 12; i++) rows.push({ label: t(MONTHS[i]), count: counts[i] });
+      const monthFmt = new Intl.DateTimeFormat(localeTag(lang), { month: 'short' });
+      for (let i = 0; i < 12; i++) {
+        const label = lang === 'zh' || lang === 'zh-TW' ? `${i + 1}月` : monthFmt.format(new Date(2020, i, 1));
+        rows.push({ label, count: counts[i] });
+      }
     }
     const max = Math.max(1, ...rows.map((r) => r.count));
     return { rows, max };
-  }, [allVisits, year, t]);
+  }, [allVisits, year, lang]);
 
   const achievements = useMemo<Achievement[]>(() => {
     const noted = allVisits.filter((v) => (v.note ?? '').trim().length > 0).length;
@@ -395,19 +416,19 @@ export default function TimelineDialog() {
             <span>{t('时段内足迹')}</span>
           </div>
           <div className="tl-stat">
-            <b>{stats.country}</b>
+            <b>{periodStats.country}</b>
             <span>{t('国家')}</span>
           </div>
           <div className="tl-stat">
-            <b>{stats.province}</b>
+            <b>{periodStats.province}</b>
             <span>{t('省级')}</span>
           </div>
           <div className="tl-stat">
-            <b>{stats.city}</b>
+            <b>{periodStats.city}</b>
             <span>{t('地市')}</span>
           </div>
           <div className="tl-stat">
-            <b>{stats.county}</b>
+            <b>{periodStats.county}</b>
             <span>{t('区县')}</span>
           </div>
           <div className="tl-stat">

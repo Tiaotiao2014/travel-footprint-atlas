@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { DEMO_VISITS, DEMO_XIAOQU } from '../lib/demoData';
 import type { Visit } from '../lib/data';
 import { ctxPathFor, LEVEL_GRAIN, LEVEL_LABEL } from '../lib/keys';
-import { useTrips, useUI, useBootStore } from '../lib/store';
+import { batchTripHistory, useTrips, useUI, useBootStore } from '../lib/store';
 import { useLang, useT, localizeName } from '../lib/i18n';
 
 export default function VisitsPanel() {
@@ -25,10 +25,19 @@ export default function VisitsPanel() {
   const countryCount = list.filter((v) => v.level === 'country').length;
 
   const notify = (title: string, sub?: string) => useUI.getState().showToast({ kind: 'info', title, sub });
+  const wishName = (w: { key: string; name: string; level: string }): string => {
+    if (w.level === 'country' && w.key.startsWith('c:')) {
+      const c = world.find((x) => x.iso3 === w.key.slice(2));
+      if (c) return localizeName(lang, c.zh, c.en, w.name);
+    }
+    return w.name;
+  };
 
   const seed = () => {
-    useTrips.getState().seedXiaoqu(DEMO_XIAOQU);
-    useTrips.getState().seed(DEMO_VISITS);
+    batchTripHistory(() => {
+      useTrips.getState().seedXiaoqu(DEMO_XIAOQU);
+      useTrips.getState().seed(DEMO_VISITS);
+    });
     notify(t('已载入示例足迹'), t('{v} 处盖章 · {x} 个小区', { v: DEMO_VISITS.length, x: DEMO_XIAOQU.length }));
     useUI.getState().navigate([], null);
   };
@@ -73,7 +82,7 @@ export default function VisitsPanel() {
                   title={t('查看详情')}
                   onClick={() => meta && navigate(ctxPathFor(w.key, meta.special), w.key)}
                 >
-                  {w.name}
+                  {wishName(w)}
                 </button>
                 <button
                   type="button"
