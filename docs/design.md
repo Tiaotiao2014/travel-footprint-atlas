@@ -159,13 +159,13 @@ interface RegionIntro {
 
 - **设置项**：`settings.language: 'zh' | 'en'`（默认 `zh`，随 `xingji.settings.v1` 持久化；版本 v3，旧存档缺字段回落 `zh`）。设置页首段「界面语言 / Language」单选，切换只更新设置状态、不卸载页面或弹窗，因此上下文、选中项、输入内容保持不变。
 - **机制**：`src/lib/i18n.ts` 提供 `translate(lang, zh, vars)` / `t()` / `useT()` / `useLang()` / `localizeName()` / `localeTag()`；英文词表 `src/lib/locales/en.ts` 以简体中文源文案为 key，缺 key 直接返回中文源文案（默认语言回退）。组件通过 `useT()` 订阅语言设置，切换后同步重渲染全部文案、按钮、提示、列表、aria/title 与日期/数字格式。
-- **名称与地图**：国家名称使用 `world/countries.json` 的 `zh/en`；境外一级用 `n/e`；聚落 / 湖泊 / 国家标注用 `n/e`（缺 `e` 回退 `zh`）；`MapView` 在 `language` 变化或底图重载时更新标注层 `text-field` 表达式（英文 `coalesce(get e, get n)`，中文 `get n`），不重建地图。中文省 / 市 / 县 / 乡镇 / 村与地域介绍正文、POI 名称为数据内容，缺少英文译文时按默认中文回退。
+- **名称与地图**：国家名称使用 `world/countries.json` 的 `zh/en`；境外一级用 `n/e`；聚落 / 湖泊 / 国家标注用 `n/e`（缺 `e` 回退 `zh`）；`MapView` 在 `language` 变化或底图重载时更新标注层 `text-field` 表达式（英文 `coalesce(get e, get n)`，中文 `get n`），不重建地图。中文省 / 市 / 县 / 乡镇 / 村与 POI 名称为数据内容，缺少英文译文时按默认中文回退；地域介绍正文由 `public/data/intros.en.json`（104 条全量英文译文）按当前语言选取，缺失条目或字段逐个回退中文 `intros.json`。
 
 ### 3.3.1 界面语言（i18n）
 
 - **设置项**：`settings.language: 'zh' | 'en'`（默认 `zh`，随 `xingji.settings.v1` 持久化；版本 v3，旧存档缺字段回落 `zh`）。设置页首段「界面语言 / Language」单选，切换只更新设置状态、不卸载页面或弹窗，因此上下文、选中项、输入内容保持不变。
 - **机制**：`src/lib/i18n.ts` 提供 `translate(lang, zh, vars)` / `t()` / `useT()` / `useLang()` / `localizeName()` / `localeTag()`；英文词表 `src/lib/locales/en.ts` 以简体中文源文案为 key，缺 key 直接返回中文源文案（默认语言回退）。组件通过 `useT()` 订阅语言设置，切换后同步重渲染全部文案、按钮、提示、列表、aria/title 与日期/数字格式。
-- **名称与地图**：国家名称使用 `world/countries.json` 的 `zh/en`；境外一级用 `n/e`；聚落 / 湖泊 / 国家标注用 `n/e`（缺 `e` 回退 `zh`）；`MapView` 在 `language` 变化或底图重载时更新标注层 `text-field` 表达式（英文 `coalesce(get e, get n)`，中文 `get n`），不重建地图。中文省 / 市 / 县 / 乡镇 / 村与地域介绍正文、POI 名称为数据内容，缺少英文译文时按默认中文回退。
+- **名称与地图**：国家名称使用 `world/countries.json` 的 `zh/en`；境外一级用 `n/e`；聚落 / 湖泊 / 国家标注用 `n/e`（缺 `e` 回退 `zh`）；`MapView` 在 `language` 变化或底图重载时更新标注层 `text-field` 表达式（英文 `coalesce(get e, get n)`，中文 `get n`），不重建地图。中文省 / 市 / 县 / 乡镇 / 村与 POI 名称为数据内容，缺少英文译文时按默认中文回退；地域介绍正文由 `public/data/intros.en.json`（104 条全量英文译文）按当前语言选取，缺失条目或字段逐个回退中文 `intros.json`。
 
 ### 3.4 境外一级行政区（Admin-1）
 

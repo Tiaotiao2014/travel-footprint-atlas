@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useBootStore } from '../lib/store';
-import { useT } from '../lib/i18n';
+import { useT, useLang } from '../lib/i18n';
 
 const FACETS = [
   ['geo', '地理位置'],
@@ -21,7 +21,9 @@ interface Props {
  */
 export default function RegionIntro({ regionKey, compact = false }: Props) {
   const t = useT();
-  const intro = useBootStore((s) => s.intros[regionKey]);
+  const lang = useLang();
+  const introZh = useBootStore((s) => s.intros[regionKey]);
+  const introEn = useBootStore((s) => s.introsEn[regionKey]);
   const [open, setOpen] = useState(true);
 
   // 切换地区时恢复展开
@@ -29,7 +31,7 @@ export default function RegionIntro({ regionKey, compact = false }: Props) {
     setOpen(true);
   }, [regionKey]);
 
-  if (!intro) return null;
+  if (!introZh && !introEn) return null;
 
   return (
     <section
@@ -58,7 +60,7 @@ export default function RegionIntro({ regionKey, compact = false }: Props) {
           {FACETS.map(([field, label]) => (
             <div className="ri-item" key={field}>
               <dt>{t(label)}</dt>
-              <dd>{intro[field]}</dd>
+              <dd>{(lang === 'en' ? introEn?.[field] || introZh?.[field] : introZh?.[field] || introEn?.[field]) ?? ''}</dd>
             </div>
           ))}
         </dl>

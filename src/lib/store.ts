@@ -6,6 +6,7 @@ import {
   loadChinaGeo,
   loadCountryLabels,
   loadIntros,
+  loadIntrosEn,
   loadMeta,
   loadPois,
   loadWater,
@@ -373,6 +374,7 @@ interface BootState {
   water: WaterData | null;
   pois: Poi[];
   intros: Record<string, RegionIntro>;
+  introsEn: Record<string, Partial<RegionIntro>>;
   admin1Index: Record<string, number>;
   countryLabels: CountryLabel[];
 }
@@ -390,6 +392,7 @@ export const useBootStore = create<BootState>(() => ({
   water: null,
   pois: [],
   intros: {},
+  introsEn: {},
   admin1Index: {},
   countryLabels: [],
 }));
@@ -400,7 +403,7 @@ export async function boot(): Promise<void> {
   if (bootStarted) return;
   bootStarted = true;
   try {
-    const [meta, provinces, world, chinaGeo, worldGeo, search, centers, water, pois, intros, admin1Index, countryLabels] = await Promise.all([
+    const [meta, provinces, world, chinaGeo, worldGeo, search, centers, water, pois, intros, introsEn, admin1Index, countryLabels] = await Promise.all([
       loadMeta(),
       loadProvinces(),
       loadWorld(),
@@ -411,12 +414,13 @@ export async function boot(): Promise<void> {
       loadWater(),
       loadPois(),
       loadIntros(),
+      loadIntrosEn(),
       loadAdmin1Index(),
       loadCountryLabels(),
     ]);
     // 本地持久化的小区实体在启动时写回名册，保证卡片 / 盖章 / 搜索可用
     syncXiaoquRegistry(useTrips.getState().xiaoqu);
-    useBootStore.setState({ ready: true, error: null, meta, provinces, world, chinaGeo, worldGeo, search, centers, water, pois, intros, admin1Index, countryLabels });
+    useBootStore.setState({ ready: true, error: null, meta, provinces, world, chinaGeo, worldGeo, search, centers, water, pois, intros, introsEn, admin1Index, countryLabels });
   } catch (e) {
     bootStarted = false;
     useBootStore.setState({ error: e instanceof Error ? e.message : String(e) });

@@ -335,6 +335,10 @@ export const loadAdmin1 = (iso3: string): Promise<FeatureCollection | null> =>
 export const loadIntros = (): Promise<Record<string, RegionIntro>> =>
   getJson<Record<string, RegionIntro>>('intros.json');
 
+/** 地域介绍英文译文（按节点 key 索引；缺失条目 / 字段回退中文原文） */
+export const loadIntrosEn = (): Promise<Record<string, Partial<RegionIntro>>> =>
+  getJsonOptional<Record<string, Partial<RegionIntro>>>('intros.en.json').then((v) => v ?? {});
+
 /** 省级下级边界（地市，或直辖市的区县）；无数据返回 null */
 export const loadPrefGeo = (file: string): Promise<FeatureCollection | null> =>
   getJsonOptional<FeatureCollection>(`geo/prefectures/${file}.json`);
