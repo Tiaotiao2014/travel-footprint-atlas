@@ -31,7 +31,8 @@ import { fullPathOf, nameOf } from './registry';
 import { createSafeJSONStorage, useStorageHealth } from './safeStorage';
 import { t, localizeName } from './i18n';
 import { getSettings } from './settings';
-import { sanitizeVisit } from './records';
+import { sanitizeVisit, sanitizeWish, type WishItem } from './records';
+import { useNav } from './nav';
 import {
   newXiaoquKey,
   sanitizeXiaoqu,
@@ -43,12 +44,29 @@ import {
 
 /* ------------------------------- 足迹与小区（持久化） ------------------------------- */
 
+interface DataSnapshot {
+  visits: Record<string, Visit>;
+  xiaoqu: Record<string, Xiaoqu>;
+  wishlist: Record<string, WishItem>;
+}
+
+const MAX_HISTORY = 40;
+
 interface TripsState {
   visits: Record<string, Visit>;
   /** 小区：本地自录实体（x:村代码:本地id），是「录入」的持久化载体 */
   xiaoqu: Record<string, Xiaoqu>;
+  /** 愿望清单：想去但尚未到访的地点 */
+  wishlist: Record<string, WishItem>;
   /** 用户数据最后修改时间（用于与本地数据文件比较新旧） */
   updatedAt: number;
+  /** 撤销 / 重做历史（仅内存，不持久化） */
+  past: DataSnapshot[];
+  future: DataSnapshot[];
+  undo(): boolean;
+  redo(): boolean;
+  toggleWish(key: string): boolean;
+  importWishlist(list: unknown[]): number;
   /** 切换某节点的"已盖章"状态，返回切换后是否为已到访 */
   toggle(key: string): boolean;
   update(key: string, patch: Partial<Pick<Visit, 'date' | 'note'>>): void;
@@ -80,11 +98,31 @@ function cleanXiaoquInput(input: XiaoquInput): XiaoquInput {
 
 export const useTrips = create<TripsState>()(
   persist(
-    (set, get) => ({
+    (set, get) => {
+      let historyMeta: { tag: string | null; at: number } | null = null;
+      const snap = (): DataSnapshot => {
+        const s = get();
+        return { visits: s.visits, xiaoqu: s.xiaoqu, wishlist: s.wishlist };
+      };
+      const pushHistory = (coalesceTag?: string) => {
+        const now = Date.now();
+        if (coalesceTag && historyMeta && historyMeta.tag === coalesceTag && now - historyMeta.at < 900) {
+          historyMeta.at = now;
+          return;
+        }
+        historyMeta = { tag: coalesceTag ?? null, at: now };
+        const s = get();
+        set({ past: [...s.past.slice(-(MAX_HISTORY - 1)), snap()], future: [] });
+      };
+      return {
       visits: {},
       xiaoqu: {},
+      wishlist: {},
       updatedAt: 0,
+      past: [],
+      future: [],
       toggle(key) {
+        pushHistory();
         const cur = get().visits;
         if (cur[key]) {
           const next = { ...cur };
@@ -103,9 +141,12 @@ export const useTrips = create<TripsState>()(
       update(key, patch) {
         const cur = get().visits;
         if (!cur[key]) return;
+        pushHistory('visit:' + key);
         set({ visits: { ...cur, [key]: { ...cur[key], ...patch } } });
       },
       remove(key) {
+        if (!get().visits[key]) return;
+        pushHistory();
         const cur = get().visits;
         if (!cur[key]) return;
         const next = { ...cur };
@@ -113,6 +154,7 @@ export const useTrips = create<TripsState>()(
         set({ visits: next });
       },
       importMany(list) {
+        pushHistory();
         const cur = { ...get().visits };
         let added = 0;
         for (const raw of list) {
@@ -125,11 +167,13 @@ export const useTrips = create<TripsState>()(
         return added;
       },
       seed(list) {
+        pushHistory();
         const cur = { ...get().visits };
         for (const v of list) cur[v.key] = v;
         set({ visits: cur });
       },
       addXiaoqu(input, stamp = true) {
+        pushHistory();
         const q: Xiaoqu = {
           key: newXiaoquKey(input.villageCode),
           ...cleanXiaoquInput(input),
@@ -160,6 +204,7 @@ export const useTrips = create<TripsState>()(
         const cur = get().xiaoqu;
         const old = cur[key];
         if (!old) return;
+        pushHistory('xq:' + key);
         const next: Xiaoqu = { ...old, ...patch, name: (patch.name ?? old.name).trim().slice(0, 60), updatedAt: Date.now() };
         if (patch.address !== undefined) next.address = patch.address.trim().slice(0, 120) || undefined;
         if (patch.developer !== undefined) next.developer = patch.developer.trim().slice(0, 60) || undefined;
@@ -177,16 +222,20 @@ export const useTrips = create<TripsState>()(
       removeXiaoqu(key) {
         const cur = get().xiaoqu;
         if (!cur[key]) return;
+        pushHistory();
         const next = { ...cur };
         delete next[key];
         syncXiaoquRegistry(next);
         const visits = { ...get().visits };
         delete visits[key];
+        const wishlist = { ...get().wishlist };
+        delete wishlist[key];
         const dlg = useUI.getState().xqDialog;
         if (dlg?.editKey === key) useUI.setState({ xqDialog: null });
-        set({ xiaoqu: next, visits });
+        set({ xiaoqu: next, visits, wishlist });
       },
       importXiaoqu(list) {
+        pushHistory();
         const cur = { ...get().xiaoqu };
         let added = 0;
         for (const raw of list) {
@@ -200,27 +249,95 @@ export const useTrips = create<TripsState>()(
         return added;
       },
       seedXiaoqu(list) {
+        pushHistory();
         const cur = { ...get().xiaoqu };
         for (const q of list) cur[q.key] = q;
         syncXiaoquRegistry(cur);
         set({ xiaoqu: cur });
       },
+      toggleWish(key) {
+        if (!key) return false;
+        const cur = get().wishlist;
+        if (cur[key]) {
+          pushHistory();
+          const next = { ...cur };
+          delete next[key];
+          set({ wishlist: next });
+          return false;
+        }
+        pushHistory();
+        set({
+          wishlist: {
+            ...cur,
+            [key]: { key, name: nameOf(key), path: fullPathOf(key), level: levelOf(key), createdAt: Date.now() },
+          },
+        });
+        return true;
+      },
+      importWishlist(list) {
+        pushHistory();
+        const cur = { ...get().wishlist };
+        let added = 0;
+        for (const raw of list) {
+          const w = sanitizeWish(raw);
+          if (!w) continue;
+          cur[w.key] = { ...cur[w.key], ...w };
+          added += 1;
+        }
+        set({ wishlist: cur });
+        return added;
+      },
+      undo() {
+        const s = get();
+        if (!s.past.length) return false;
+        const prev = s.past[s.past.length - 1];
+        historyMeta = null;
+        set({
+          past: s.past.slice(0, -1),
+          future: [snap(), ...s.future].slice(0, MAX_HISTORY),
+          visits: prev.visits,
+          xiaoqu: prev.xiaoqu,
+          wishlist: prev.wishlist,
+        });
+        syncXiaoquRegistry(prev.xiaoqu);
+        return true;
+      },
+      redo() {
+        const s = get();
+        if (!s.future.length) return false;
+        const next = s.future[0];
+        historyMeta = null;
+        set({
+          past: [...s.past.slice(-(MAX_HISTORY - 1)), snap()],
+          future: s.future.slice(1),
+          visits: next.visits,
+          xiaoqu: next.xiaoqu,
+          wishlist: next.wishlist,
+        });
+        syncXiaoquRegistry(next.xiaoqu);
+        return true;
+      },
       clear() {
-        set({ visits: {}, xiaoqu: {} });
+        pushHistory();
+        set({ visits: {}, xiaoqu: {}, wishlist: {} });
         syncXiaoquRegistry({});
       },
-    }),
+    };
+    },
     {
       name: 'xingji.atlas.v1',
-      version: 2,
+      version: 3,
       storage: createSafeJSONStorage<TripsState>() as never,
-      partialize: (s) => ({ visits: s.visits, xiaoqu: s.xiaoqu, updatedAt: s.updatedAt }) as unknown as TripsState,
+      partialize: (s) => ({ visits: s.visits, xiaoqu: s.xiaoqu, wishlist: s.wishlist, updatedAt: s.updatedAt }) as unknown as TripsState,
       migrate: (persisted) => {
         const p = (persisted ?? {}) as Partial<TripsState>;
         return {
           ...(persisted as TripsState),
           visits: p.visits && typeof p.visits === 'object' ? p.visits : {},
           xiaoqu: p.xiaoqu && typeof p.xiaoqu === 'object' ? p.xiaoqu : {},
+          wishlist: p.wishlist && typeof p.wishlist === 'object' ? p.wishlist : {},
+          past: [],
+          future: [],
           updatedAt: typeof p.updatedAt === 'number' && Number.isFinite(p.updatedAt) ? p.updatedAt : 0,
         };
       },
@@ -241,13 +358,23 @@ export const useTrips = create<TripsState>()(
           if (q) xiaoqu[q.key] = q;
           else droppedX++;
         }
-        if (droppedV + droppedX > 0) {
-          useStorageHealth.getState().report('corrupt', `本机存档中有 ${droppedV} 条足迹 / ${droppedX} 个小区未通过校验，已跳过；可尝试从数据文件或备份恢复。`, 'xingji.atlas.v1');
+        const wishlist: Record<string, WishItem> = {};
+        let droppedW = 0;
+        for (const raw of Object.values(p.wishlist ?? {})) {
+          const w = sanitizeWish(raw);
+          if (w) wishlist[w.key] = w;
+          else droppedW++;
+        }
+        if (droppedV + droppedX + droppedW > 0) {
+          useStorageHealth.getState().report('corrupt', `本机存档中有 ${droppedV} 条足迹 / ${droppedX} 个小区 / ${droppedW} 条愿望未通过校验，已跳过；可尝试从数据文件或备份恢复。`, 'xingji.atlas.v1');
         }
         return {
           ...current,
           visits,
           xiaoqu,
+          wishlist,
+          past: [],
+          future: [],
           updatedAt: typeof p.updatedAt === 'number' && Number.isFinite(p.updatedAt) ? p.updatedAt : 0,
         };
       },
@@ -288,6 +415,7 @@ interface UIState {
   persistenceOpen: boolean;
   guideOpen: boolean;
   tourOpen: boolean;
+  timelineOpen: boolean;
   navigate(ctxKeys: string[], selectedKey?: string | null): void;
   select(key: string | null): void;
   setTab(tab: Tab): void;
@@ -303,6 +431,8 @@ interface UIState {
   closeGuide(): void;
   openTour(): void;
   closeTour(): void;
+  openTimeline(): void;
+  closeTimeline(): void;
 }
 
 let toastSeq = 0;
@@ -317,11 +447,14 @@ export const useUI = create<UIState>()((set) => ({
   persistenceOpen: false,
   guideOpen: false,
   tourOpen: false,
+  timelineOpen: false,
   navigate(ctxKeys, selectedKey = ctxKeys[ctxKeys.length - 1] ?? null) {
     // 任何层级跳转都回到「探索」页，保证侧栏与地图上下文一致
+    if (selectedKey) useNav.getState().pushRecent(selectedKey);
     set({ ctxKeys, selectedKey, tab: 'explore' });
   },
   select(key) {
+    if (key) useNav.getState().pushRecent(key);
     set({ selectedKey: key });
   },
   setTab(tab) {
@@ -364,7 +497,18 @@ export const useUI = create<UIState>()((set) => ({
   closeTour() {
     set({ tourOpen: false });
   },
+  openTimeline() {
+    set({ timelineOpen: true });
+  },
+  closeTimeline() {
+    set({ timelineOpen: false });
+  },
 }));
+
+/** 外部载入数据（文件 / 导入 / 历史恢复）时清空撤销栈 */
+export function resetTripHistory(): void {
+  useTrips.setState({ past: [], future: [] });
+}
 
 /** 盖章 / 撤销并弹出提示，返回切换后状态 */
 export function stampAt(key: string): boolean {

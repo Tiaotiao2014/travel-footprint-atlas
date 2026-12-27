@@ -1,7 +1,7 @@
 import { create } from 'zustand';
-import { useTrips } from './store';
+import { useTrips, resetTripHistory } from './store';
 import { useStorageHealth } from './safeStorage';
-import { sanitizeVisit, visitIssue } from './records';
+import { sanitizeVisit, visitIssue, sanitizeWish, wishIssue, type WishItem } from './records';
 import { sanitizeXiaoqu, syncXiaoquRegistry, xiaoquIssue, type Xiaoqu } from './xiaoqu';
 import type { Visit } from './data';
 
@@ -18,9 +18,13 @@ import type { Visit } from './data';
  */
 
 export const APP_ID = 'xingji-atlas';
-export const USER_DATA_VERSION = 3;
+export const USER_DATA_VERSION = 4;
 export const DATA_FILE = 'xingji-atlas.json';
 export const DATA_BACKUP = 'xingji-atlas.bak.json';
+/** 历史版本：每次写入前把上一版主文件另存为 xingji-atlas-hist-<毫秒时间戳>.json，保留最近 N 份 */
+export const HISTORY_PREFIX = 'xingji-atlas-hist-';
+export const HISTORY_MAX = 10;
+const HISTORY_RE = /^xingji-atlas-hist-(\d+)\.json$/;
 const IDB_NAME = 'xingji-persist';
 const IDB_STORE = 'handles';
 const IDB_KEY = 'dataDir';
@@ -41,6 +45,8 @@ interface FileHandleLike {
 export interface DirHandleLike {
   name?: string;
   getFileHandle(name: string, options?: { create?: boolean }): Promise<FileHandleLike>;
+  removeEntry?(name: string): Promise<void>;
+  entries?(): AsyncIterable<[string, { kind?: string }]>;
   queryPermission?(desc: { mode: 'read' | 'readwrite' }): Promise<PermissionState>;
   requestPermission?(desc: { mode: 'read' | 'readwrite' }): Promise<PermissionState>;
 }
@@ -97,7 +103,7 @@ export class UserDataParseError extends Error {
 }
 
 export interface ImportIssue {
-  kind: 'visit' | 'xiaoqu';
+  kind: 'visit' | 'xiaoqu' | 'wish';
   index: number;
   reason: string;
 }
@@ -105,10 +111,13 @@ export interface ImportIssue {
 export interface ParsedUserData {
   visits: Record<string, Visit>;
   xiaoqu: Record<string, Xiaoqu>;
+  wishlist: Record<string, WishItem>;
   visitCount: number;
   xiaoquCount: number;
+  wishCount: number;
   inputVisits: number;
   inputXiaoqu: number;
+  inputWishlist: number;
   updatedAt: number;
   version: number;
   legacy: boolean;
@@ -117,19 +126,24 @@ export interface ParsedUserData {
   skippedXiaoqu: number;
   duplicateVisits: number;
   duplicateXiaoqu: number;
+  skippedWishlist: number;
+  duplicateWishlist: number;
   issues: ImportIssue[];
   integrity: 'verified' | 'missing' | 'mismatch';
 }
 
-export interface UserDataFileV3 {
+export interface UserDataFileV4 {
   app: 'xingji-atlas';
-  version: 3;
+  version: 4;
   updatedAt: number;
   savedAt: string;
   visits: Visit[];
   xiaoqu: Xiaoqu[];
+  wishlist: WishItem[];
   integrity: { algorithm: 'SHA-256' | 'FNV-1a'; digest: string };
 }
+
+export type UserDataFileV3 = UserDataFileV4;
 
 function errText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -152,6 +166,9 @@ export function sortVisitsForExport(visits: Visit[]): Visit[] {
 }
 export function sortXiaoquForExport(xiaoqu: Xiaoqu[]): Xiaoqu[] {
   return [...xiaoqu].sort((a, b) => a.key.localeCompare(b.key));
+}
+export function sortWishlistForExport(wishlist: WishItem[]): WishItem[] {
+  return [...wishlist].sort((a, b) => a.key.localeCompare(b.key));
 }
 
 function canonicalVisit(v: Visit) {
@@ -182,10 +199,32 @@ function canonicalXiaoqu(q: Xiaoqu) {
   };
 }
 
-function canonicalPayload(visits: Visit[], xiaoqu: Xiaoqu[], updatedAt: number): string {
+function canonicalWish(w: WishItem) {
+  return {
+    key: w.key,
+    name: w.name,
+    path: w.path,
+    level: w.level,
+    note: w.note ?? null,
+    createdAt: w.createdAt,
+  };
+}
+
+function canonicalPayload(
+  visits: Visit[],
+  xiaoqu: Xiaoqu[],
+  wishlist: WishItem[],
+  updatedAt: number,
+  version: number = USER_DATA_VERSION,
+  withWishlist = true,
+): string {
   const sv = [...visits].map(canonicalVisit).sort((a, b) => a.key.localeCompare(b.key));
   const sx = [...xiaoqu].map(canonicalXiaoqu).sort((a, b) => a.key.localeCompare(b.key));
-  return JSON.stringify({ app: APP_ID, version: USER_DATA_VERSION, updatedAt, visits: sv, xiaoqu: sx });
+  const base: Record<string, unknown> = { app: APP_ID, version, updatedAt, visits: sv, xiaoqu: sx };
+  if (withWishlist) {
+    base.wishlist = [...wishlist].map(canonicalWish).sort((a, b) => a.key.localeCompare(b.key));
+  }
+  return JSON.stringify(base);
 }
 
 async function sha256Hex(text: string): Promise<string> {
@@ -208,14 +247,24 @@ function fnv1aHex(text: string): string {
   return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0');
 }
 
-async function digestCanonical(visits: Visit[], xiaoqu: Xiaoqu[], updatedAt: number): Promise<{ algorithm: 'SHA-256' | 'FNV-1a'; digest: string }> {
-  const canon = canonicalPayload(visits, xiaoqu, updatedAt);
+async function digestCanonical(
+  visits: Visit[],
+  xiaoqu: Xiaoqu[],
+  wishlist: WishItem[],
+  updatedAt: number,
+): Promise<{ algorithm: 'SHA-256' | 'FNV-1a'; digest: string }> {
+  const canon = canonicalPayload(visits, xiaoqu, wishlist, updatedAt);
   const sha = await sha256Hex(canon);
   if (sha) return { algorithm: 'SHA-256', digest: sha };
   return { algorithm: 'FNV-1a', digest: fnv1aHex(canon) };
 }
 
-export async function buildUserDataFile(snapshot?: { visits: Record<string, Visit>; xiaoqu: Record<string, Xiaoqu>; updatedAt: number }): Promise<UserDataFileV3> {
+export async function buildUserDataFile(snapshot?: {
+  visits: Record<string, Visit>;
+  xiaoqu: Record<string, Xiaoqu>;
+  wishlist?: Record<string, WishItem>;
+  updatedAt: number;
+}): Promise<UserDataFileV4> {
   const st = snapshot ?? useTrips.getState();
   const now = Date.now();
   const visits: Visit[] = [];
@@ -228,10 +277,16 @@ export async function buildUserDataFile(snapshot?: { visits: Record<string, Visi
     const q = sanitizeXiaoqu(raw);
     if (q) xiaoqu.push(q);
   }
+  const wishlist: WishItem[] = [];
+  for (const raw of Object.values(st.wishlist ?? {})) {
+    const w = sanitizeWish(raw, now);
+    if (w) wishlist.push(w);
+  }
   const sortedVisits = sortVisitsForExport(visits);
   const sortedXiaoqu = sortXiaoquForExport(xiaoqu);
+  const sortedWishlist = sortWishlistForExport(wishlist);
   const updatedAt = typeof st.updatedAt === 'number' && Number.isFinite(st.updatedAt) && st.updatedAt > 0 ? st.updatedAt : now;
-  const integrity = await digestCanonical(sortedVisits, sortedXiaoqu, updatedAt);
+  const integrity = await digestCanonical(sortedVisits, sortedXiaoqu, sortedWishlist, updatedAt);
   return {
     app: APP_ID,
     version: USER_DATA_VERSION,
@@ -239,6 +294,7 @@ export async function buildUserDataFile(snapshot?: { visits: Record<string, Visi
     savedAt: new Date(now).toISOString(),
     visits: sortedVisits,
     xiaoqu: sortedXiaoqu,
+    wishlist: sortedWishlist,
     integrity,
   };
 }
@@ -247,6 +303,7 @@ interface ParsedRoot {
   root: Record<string, unknown>;
   rawVisits: unknown[] | undefined;
   rawXiaoqu: unknown[] | undefined;
+  rawWishlist: unknown[] | undefined;
   legacy: boolean;
   version: number;
   rootWarnings: string[];
@@ -273,20 +330,24 @@ function parseRoot(input: unknown): ParsedRoot {
   }
   const rawVisits = root.visits;
   const rawXiaoqu = root.xiaoqu;
+  const rawWishlist = root.wishlist;
   if (rawVisits !== undefined && !Array.isArray(rawVisits)) {
     throw new UserDataParseError('invalid-format', 'visits 字段不是数组');
   }
   if (rawXiaoqu !== undefined && !Array.isArray(rawXiaoqu)) {
     throw new UserDataParseError('invalid-format', 'xiaoqu 字段不是数组');
   }
-  if (!Array.isArray(rawVisits) && !Array.isArray(rawXiaoqu)) {
-    throw new UserDataParseError('invalid-format', '文件中没有 visits 或 xiaoqu 数据');
+  if (rawWishlist !== undefined && !Array.isArray(rawWishlist)) {
+    throw new UserDataParseError('invalid-format', 'wishlist 字段不是数组');
+  }
+  if (!Array.isArray(rawVisits) && !Array.isArray(rawXiaoqu) && !Array.isArray(rawWishlist)) {
+    throw new UserDataParseError('invalid-format', '文件中没有 visits、xiaoqu 或 wishlist 数据');
   }
   if (typeof root.version === 'number' && Number.isFinite(root.version)) version = root.version;
   if (version > USER_DATA_VERSION) {
     rootWarnings.push(`文件版本 v${version} 高于当前支持的 v${USER_DATA_VERSION}，已按已知字段读取，未知字段被忽略`);
   }
-  return { root, rawVisits: rawVisits as unknown[] | undefined, rawXiaoqu: rawXiaoqu as unknown[] | undefined, legacy, version, rootWarnings };
+  return { root, rawVisits: rawVisits as unknown[] | undefined, rawXiaoqu: rawXiaoqu as unknown[] | undefined, rawWishlist: rawWishlist as unknown[] | undefined, legacy, version, rootWarnings };
 }
 
 interface Diag {
@@ -294,6 +355,8 @@ interface Diag {
   skippedXiaoqu: number;
   duplicateVisits: number;
   duplicateXiaoqu: number;
+  skippedWishlist: number;
+  duplicateWishlist: number;
   issues: ImportIssue[];
 }
 const MAX_ISSUE_SAMPLES = 10;
@@ -301,9 +364,20 @@ const MAX_ISSUE_SAMPLES = 10;
 interface Collected {
   visits: Record<string, Visit>;
   xiaoqu: Record<string, Xiaoqu>;
+  wishlist: Record<string, WishItem>;
 }
 
-function processBatch(target: Collected, rawVisits: unknown[] | undefined, rawXiaoqu: unknown[] | undefined, now: number, diag: Diag, vOffset = 0, xOffset = 0): void {
+function processBatch(
+  target: Collected,
+  rawVisits: unknown[] | undefined,
+  rawXiaoqu: unknown[] | undefined,
+  rawWishlist: unknown[] | undefined,
+  now: number,
+  diag: Diag,
+  vOffset = 0,
+  xOffset = 0,
+  wOffset = 0,
+): void {
   if (rawVisits) {
     for (let i = 0; i < rawVisits.length; i++) {
       const raw = rawVisits[i];
@@ -334,25 +408,45 @@ function processBatch(target: Collected, rawVisits: unknown[] | undefined, rawXi
       target.xiaoqu[q.key] = q;
     }
   }
+  if (rawWishlist) {
+    for (let i = 0; i < rawWishlist.length; i++) {
+      const raw = rawWishlist[i];
+      const w = sanitizeWish(raw, now);
+      if (!w) {
+        diag.skippedWishlist++;
+        if (diag.issues.length < MAX_ISSUE_SAMPLES) {
+          diag.issues.push({ kind: 'wish', index: wOffset + i, reason: wishIssue(raw) ?? '字段校验失败' });
+        }
+        continue;
+      }
+      if (target.wishlist[w.key]) diag.duplicateWishlist++;
+      target.wishlist[w.key] = w;
+    }
+  }
 }
 
 function finalizeParsed(pr: ParsedRoot, target: Collected, diag: Diag): ParsedUserData {
   const rawVisitLen = pr.rawVisits?.length ?? 0;
   const rawXiaoquLen = pr.rawXiaoqu?.length ?? 0;
+  const rawWishLen = pr.rawWishlist?.length ?? 0;
   const visitCount = Object.keys(target.visits).length;
   const xiaoquCount = Object.keys(target.xiaoqu).length;
-  if (rawVisitLen + rawXiaoquLen > 0 && visitCount + xiaoquCount === 0) {
+  const wishCount = Object.keys(target.wishlist).length;
+  if (rawVisitLen + rawXiaoquLen + rawWishLen > 0 && visitCount + xiaoquCount + wishCount === 0) {
     const firstIssue = diag.issues[0];
+    const kindLabel = firstIssue?.kind === 'visit' ? '足迹' : firstIssue?.kind === 'xiaoqu' ? '小区' : '愿望';
     throw new UserDataParseError(
       'corrupt',
-      `文件中的 ${rawVisitLen + rawXiaoquLen} 条记录全部未通过字段校验，可能已损坏${firstIssue ? `（例：第 ${firstIssue.index + 1} 条${firstIssue.kind === 'visit' ? '足迹' : '小区'}，${firstIssue.reason}）` : ''}`,
+      `文件中的 ${rawVisitLen + rawXiaoquLen + rawWishLen} 条记录全部未通过字段校验，可能已损坏${firstIssue ? `（例：第 ${firstIssue.index + 1} 条${kindLabel}，${firstIssue.reason}）` : ''}`,
     );
   }
   const warnings: string[] = [...pr.rootWarnings];
   if (diag.skippedVisits > 0) warnings.push(`跳过 ${diag.skippedVisits} 条无效足迹记录`);
   if (diag.skippedXiaoqu > 0) warnings.push(`跳过 ${diag.skippedXiaoqu} 条无效小区记录`);
+  if (diag.skippedWishlist > 0) warnings.push(`跳过 ${diag.skippedWishlist} 条无效愿望记录`);
   if (diag.duplicateVisits > 0) warnings.push(`文件内有 ${diag.duplicateVisits} 条重复足迹 key，仅保留最后一条`);
   if (diag.duplicateXiaoqu > 0) warnings.push(`文件内有 ${diag.duplicateXiaoqu} 条重复小区 key，仅保留最后一条`);
+  if (diag.duplicateWishlist > 0) warnings.push(`文件内有 ${diag.duplicateWishlist} 条重复愿望 key，仅保留最后一条`);
 
   let updatedAt = 0;
   if (typeof pr.root.updatedAt === 'number' && Number.isFinite(pr.root.updatedAt) && pr.root.updatedAt > 0) updatedAt = pr.root.updatedAt;
@@ -364,6 +458,7 @@ function finalizeParsed(pr: ParsedRoot, target: Collected, diag: Diag): ParsedUs
     let max = 0;
     for (const v of Object.values(target.visits)) max = Math.max(max, v.createdAt || 0);
     for (const q of Object.values(target.xiaoqu)) max = Math.max(max, q.createdAt || 0, q.updatedAt || 0);
+    for (const w of Object.values(target.wishlist)) max = Math.max(max, w.createdAt || 0);
     updatedAt = max;
   }
   if (pr.version < USER_DATA_VERSION && !pr.legacy) warnings.push(`已按 v${USER_DATA_VERSION} 格式读取旧版数据（原版本 v${pr.version}）`);
@@ -371,10 +466,13 @@ function finalizeParsed(pr: ParsedRoot, target: Collected, diag: Diag): ParsedUs
   return {
     visits: target.visits,
     xiaoqu: target.xiaoqu,
+    wishlist: target.wishlist,
     visitCount,
     xiaoquCount,
+    wishCount,
     inputVisits: rawVisitLen,
     inputXiaoqu: rawXiaoquLen,
+    inputWishlist: rawWishLen,
     updatedAt,
     version: pr.version,
     legacy: pr.legacy,
@@ -383,21 +481,23 @@ function finalizeParsed(pr: ParsedRoot, target: Collected, diag: Diag): ParsedUs
     skippedXiaoqu: diag.skippedXiaoqu,
     duplicateVisits: diag.duplicateVisits,
     duplicateXiaoqu: diag.duplicateXiaoqu,
+    skippedWishlist: diag.skippedWishlist,
+    duplicateWishlist: diag.duplicateWishlist,
     issues: diag.issues,
     integrity: 'missing',
   };
 }
 
 function emptyDiag(): Diag {
-  return { skippedVisits: 0, skippedXiaoqu: 0, duplicateVisits: 0, duplicateXiaoqu: 0, issues: [] };
+  return { skippedVisits: 0, skippedXiaoqu: 0, duplicateVisits: 0, duplicateXiaoqu: 0, skippedWishlist: 0, duplicateWishlist: 0, issues: [] };
 }
 
-/** 解析并校验任意版本的用户数据对象（v0 裸数组 / v1 / v2 / v3 兼容） */
+/** 解析并校验任意版本的用户数据对象（v0 裸数组 / v1 / v2 / v3 / v4 兼容） */
 export function parseUserDataObject(input: unknown, now = Date.now()): ParsedUserData {
   const pr = parseRoot(input);
-  const target: Collected = { visits: {}, xiaoqu: {} };
+  const target: Collected = { visits: {}, xiaoqu: {}, wishlist: {} };
   const diag = emptyDiag();
-  processBatch(target, pr.rawVisits, pr.rawXiaoqu, now, diag);
+  processBatch(target, pr.rawVisits, pr.rawXiaoqu, pr.rawWishlist, now, diag);
   return finalizeParsed(pr, target, diag);
 }
 
@@ -408,7 +508,9 @@ async function verifyIntegrity(root: Record<string, unknown>, parsed: ParsedUser
   if (typeof rec.digest !== 'string' || !rec.digest) return 'missing';
   const visits = Object.values(parsed.visits);
   const xiaoqu = Object.values(parsed.xiaoqu);
-  const canon = canonicalPayload(visits, xiaoqu, parsed.updatedAt);
+  const wishlist = Object.values(parsed.wishlist);
+  const version = parsed.version >= 4 ? parsed.version : 3;
+  const canon = canonicalPayload(visits, xiaoqu, wishlist, parsed.updatedAt, version, version >= 4);
   let digest = '';
   if (rec.algorithm === 'FNV-1a') digest = fnv1aHex(canon);
   else digest = await sha256Hex(canon);
@@ -433,9 +535,9 @@ export async function parseUserDataText(text: string, opts: ParseUserDataOptions
   }
   if (!obj || typeof obj !== 'object') throw new UserDataParseError('invalid-format', '数据不是有效的 JSON 对象');
   const pr = parseRoot(obj);
-  const target: Collected = { visits: {}, xiaoqu: {} };
+  const target: Collected = { visits: {}, xiaoqu: {}, wishlist: {} };
   const diag = emptyDiag();
-  const total = (pr.rawVisits?.length ?? 0) + (pr.rawXiaoqu?.length ?? 0);
+  const total = (pr.rawVisits?.length ?? 0) + (pr.rawXiaoqu?.length ?? 0) + (pr.rawWishlist?.length ?? 0);
   const CHUNK = 1500;
   const now = Date.now();
 
@@ -445,7 +547,7 @@ export async function parseUserDataText(text: string, opts: ParseUserDataOptions
     const vLen = pr.rawVisits?.length ?? 0;
     for (let start = 0; start < vLen; start += CHUNK) {
       if (opts.signal?.aborted) throw new UserDataParseError('corrupt', '已取消导入');
-      processBatch(target, pr.rawVisits!.slice(start, start + CHUNK), undefined, now, diag, start, 0);
+      processBatch(target, pr.rawVisits!.slice(start, start + CHUNK), undefined, undefined, now, diag, start, 0, 0);
       done += Math.min(CHUNK, vLen - start);
       opts.onProgress?.(done / total);
       await new Promise<void>((r) => setTimeout(r, 0));
@@ -453,13 +555,21 @@ export async function parseUserDataText(text: string, opts: ParseUserDataOptions
     const xLen = pr.rawXiaoqu?.length ?? 0;
     for (let start = 0; start < xLen; start += CHUNK) {
       if (opts.signal?.aborted) throw new UserDataParseError('corrupt', '已取消导入');
-      processBatch(target, undefined, pr.rawXiaoqu!.slice(start, start + CHUNK), now, diag, 0, start);
+      processBatch(target, undefined, pr.rawXiaoqu!.slice(start, start + CHUNK), undefined, now, diag, 0, start, 0);
       done += Math.min(CHUNK, xLen - start);
       opts.onProgress?.(done / total);
       await new Promise<void>((r) => setTimeout(r, 0));
     }
+    const wLen = pr.rawWishlist?.length ?? 0;
+    for (let start = 0; start < wLen; start += CHUNK) {
+      if (opts.signal?.aborted) throw new UserDataParseError('corrupt', '已取消导入');
+      processBatch(target, undefined, undefined, pr.rawWishlist!.slice(start, start + CHUNK), now, diag, 0, 0, start);
+      done += Math.min(CHUNK, wLen - start);
+      opts.onProgress?.(done / total);
+      await new Promise<void>((r) => setTimeout(r, 0));
+    }
   } else {
-    processBatch(target, pr.rawVisits, pr.rawXiaoqu, now, diag);
+    processBatch(target, pr.rawVisits, pr.rawXiaoqu, pr.rawWishlist, now, diag);
     opts.onProgress?.(1);
   }
   const parsed = finalizeParsed(pr, target, diag);
@@ -647,7 +757,8 @@ function snapshotCounts(visits: Record<string, Visit>, xiaoqu: Record<string, Xi
 function applyParsed(parsed: ParsedUserData, opts: { bumpTimestamp?: boolean } = {}): void {
   applyingRemote = true;
   const updatedAt = opts.bumpTimestamp ? Date.now() : parsed.updatedAt || Date.now();
-  useTrips.setState({ visits: parsed.visits, xiaoqu: parsed.xiaoqu, updatedAt });
+  useTrips.setState({ visits: parsed.visits, xiaoqu: parsed.xiaoqu, wishlist: parsed.wishlist, updatedAt });
+  resetTripHistory();
   syncXiaoquRegistry(parsed.xiaoqu);
   applyingRemote = false;
 }
@@ -666,6 +777,102 @@ function setError(kind: PersistenceError['kind'], message: string): void {
   usePersistence.setState({ error: { kind, message, at: Date.now() } });
 }
 
+export interface HistoryEntry {
+  name: string;
+  updatedAt: number;
+  visits: number;
+  xiaoqu: number;
+  wishlist: number;
+  bytes: number;
+}
+
+async function listHistoryNames(dir: DirHandleLike): Promise<string[]> {
+  if (typeof dir.entries !== 'function') return [];
+  const names: string[] = [];
+  try {
+    for await (const [name] of dir.entries()) {
+      if (HISTORY_RE.test(name)) names.push(name);
+    }
+  } catch {
+    return [];
+  }
+  return names.sort((a, b) => {
+    const ta = Number(a.replace(HISTORY_RE, '$1')) || 0;
+    const tb = Number(b.replace(HISTORY_RE, '$1')) || 0;
+    return tb - ta;
+  });
+}
+
+async function pruneHistory(dir: DirHandleLike): Promise<void> {
+  const names = await listHistoryNames(dir);
+  for (const name of names.slice(HISTORY_MAX)) {
+    try {
+      await dir.removeEntry?.(name);
+    } catch {
+      /* 单个旧历史删除失败不影响保存 */
+    }
+  }
+}
+
+async function saveHistoryVersion(dir: DirHandleLike, oldText: string, oldUpdatedAt: number): Promise<void> {
+  const stamp = oldUpdatedAt > 0 ? oldUpdatedAt : Date.now();
+  const name = HISTORY_PREFIX + stamp + '.json';
+  try {
+    await writeDirFile(dir, name, oldText);
+    await pruneHistory(dir);
+  } catch {
+    /* 历史版本写入失败不阻塞主保存 */
+  }
+}
+
+/** 列出已绑定数据文件夹中的历史版本（新 → 旧，最多 HISTORY_MAX 条） */
+export async function listBackupHistory(): Promise<HistoryEntry[]> {
+  if (!dirHandle) return [];
+  const dir = dirHandle;
+  const names = await listHistoryNames(dir);
+  const out: HistoryEntry[] = [];
+  for (const name of names.slice(0, HISTORY_MAX)) {
+    try {
+      const text = await readDirFile(dir, name);
+      if (text == null) continue;
+      const obj = JSON.parse(text) as { updatedAt?: unknown; visits?: unknown; xiaoqu?: unknown; wishlist?: unknown };
+      out.push({
+        name,
+        updatedAt: typeof obj.updatedAt === 'number' && Number.isFinite(obj.updatedAt) ? obj.updatedAt : Number(name.replace(HISTORY_RE, '$1')) || 0,
+        visits: Array.isArray(obj.visits) ? obj.visits.length : 0,
+        xiaoqu: Array.isArray(obj.xiaoqu) ? obj.xiaoqu.length : 0,
+        wishlist: Array.isArray(obj.wishlist) ? obj.wishlist.length : 0,
+        bytes: new Blob([text]).size,
+      });
+    } catch {
+      /* 跳过无法解析的历史文件 */
+    }
+  }
+  return out;
+}
+
+/** 把某个历史版本恢复为本机数据（当前数据会先保留进备份与历史） */
+export async function restoreBackupHistory(name: string): Promise<boolean> {
+  if (!/^xingji-atlas-hist-\d+\.json$/.test(name)) throw new Error('无效的历史版本文件名');
+  if (!dirHandle) throw new Error('尚未绑定本地数据文件夹');
+  const text = await readDirFile(dirHandle, name);
+  if (text == null) throw new Error('历史版本文件不存在');
+  let obj: unknown;
+  try {
+    obj = JSON.parse(text);
+  } catch (e) {
+    throw new UserDataParseError('invalid-json', `历史版本不是有效 JSON：${errText(e)}`);
+  }
+  const parsed = parseUserDataObject(obj);
+  if (obj && !Array.isArray(obj)) {
+    parsed.integrity = await verifyIntegrity(obj as Record<string, unknown>, parsed);
+  }
+  applyParsed(parsed, { bumpTimestamp: true });
+  usePersistence.setState({ lastLoadedSource: 'backup', dirty: true, lastLoadedAt: Date.now() });
+  if (dirHandle && usePersistence.getState().fileState === 'ready') await saveToBoundFolderNow();
+  return true;
+}
+
 async function writeSnapshot(dir: DirHandleLike): Promise<{ savedAt: number; updatedAt: number }> {
   const st = useTrips.getState();
   const file = await buildUserDataFile(st);
@@ -675,13 +882,17 @@ async function writeSnapshot(dir: DirHandleLike): Promise<{ savedAt: number; upd
   }
   const text = JSON.stringify(file, null, 2);
 
-  // 写主文件前，把仍然有效的旧主文件复制为备份（不拿损坏文件覆盖备份）
+  // 写主文件前，把仍然有效的旧主文件复制为备份与历史版本（不拿损坏文件覆盖备份）
+  let oldValidText: string | null = null;
+  let oldUpdatedAt = 0;
   try {
     const old = await readDirFile(dir, DATA_FILE);
     if (old != null) {
       try {
         const obj = JSON.parse(old);
-        parseUserDataObject(obj);
+        const parsedOld = parseUserDataObject(obj);
+        oldValidText = old;
+        oldUpdatedAt = parsedOld.updatedAt;
         await writeDirFile(dir, DATA_BACKUP, old);
       } catch {
         /* 旧主文件不是有效数据：保留原备份不动 */
@@ -692,6 +903,9 @@ async function writeSnapshot(dir: DirHandleLike): Promise<{ savedAt: number; upd
   }
 
   await writeDirFile(dir, DATA_FILE, text);
+  if (oldValidText != null && oldUpdatedAt !== file.updatedAt) {
+    await saveHistoryVersion(dir, oldValidText, oldUpdatedAt);
+  }
   return { savedAt: Date.now(), updatedAt: file.updatedAt };
 }
 
@@ -751,7 +965,7 @@ function subscribeTrips(): void {
   if (subscribed) return;
   subscribed = true;
   useTrips.subscribe((state, prev) => {
-    if (state.visits === prev.visits && state.xiaoqu === prev.xiaoqu) return;
+    if (state.visits === prev.visits && state.xiaoqu === prev.xiaoqu && state.wishlist === prev.wishlist) return;
     if (applyingRemote) return;
     // 任何增删改：更新用户数据时间戳（持久化在 localStorage 热副本与数据文件中）
     if (state.updatedAt === prev.updatedAt) {
@@ -1051,13 +1265,19 @@ export interface ImportPreview {
   xiaoquUpdated: number;
   xiaoquUnchanged: number;
   xiaoquRemoved: number;
+  wishlistAdded: number;
+  wishlistUpdated: number;
+  wishlistUnchanged: number;
+  wishlistRemoved: number;
 }
 
 export interface ImportResult extends ImportPreview {
   skippedVisits: number;
   skippedXiaoqu: number;
+  skippedWishlist: number;
   duplicateVisits: number;
   duplicateXiaoqu: number;
+  duplicateWishlist: number;
   issues: ImportIssue[];
   warnings: string[];
   version: number;
@@ -1094,6 +1314,17 @@ function sameXiaoqu(a: Xiaoqu, b: Xiaoqu): boolean {
   );
 }
 
+function sameWish(a: WishItem, b: WishItem): boolean {
+  return (
+    a.key === b.key &&
+    (a.name ?? '') === (b.name ?? '') &&
+    (a.path ?? '') === (b.path ?? '') &&
+    a.level === b.level &&
+    (a.note ?? '') === (b.note ?? '') &&
+    (a.createdAt ?? 0) === (b.createdAt ?? 0)
+  );
+}
+
 /** 预览导入将产生的变化（不改动数据）：新增 / 更新（同名 key 内容不同）/ 未变化 / 删除（替换模式下本机有而文件无） */
 export function previewUserDataImport(parsed: ParsedUserData, mode: 'merge' | 'replace'): ImportPreview {
   const st = useTrips.getState();
@@ -1107,9 +1338,14 @@ export function previewUserDataImport(parsed: ParsedUserData, mode: 'merge' | 'r
     xiaoquUpdated: 0,
     xiaoquUnchanged: 0,
     xiaoquRemoved: 0,
+    wishlistAdded: 0,
+    wishlistUpdated: 0,
+    wishlistUnchanged: 0,
+    wishlistRemoved: 0,
   };
   const incomingVisits = Object.values(parsed.visits);
   const incomingXiaoqu = Object.values(parsed.xiaoqu);
+  const incomingWishes = Object.values(parsed.wishlist ?? {});
   const incomingVKeys = new Set<string>();
   for (const v of incomingVisits) {
     incomingVKeys.add(v.key);
@@ -1126,9 +1362,18 @@ export function previewUserDataImport(parsed: ParsedUserData, mode: 'merge' | 'r
     else if (sameXiaoqu(cur, q)) out.xiaoquUnchanged++;
     else out.xiaoquUpdated++;
   }
+  const incomingWKeys = new Set<string>();
+  for (const w of incomingWishes) {
+    incomingWKeys.add(w.key);
+    const cur = (st.wishlist ?? {})[w.key];
+    if (!cur) out.wishlistAdded++;
+    else if (sameWish(cur, w)) out.wishlistUnchanged++;
+    else out.wishlistUpdated++;
+  }
   if (mode === 'replace') {
     for (const k of Object.keys(st.visits)) if (!incomingVKeys.has(k)) out.visitsRemoved++;
     for (const k of Object.keys(st.xiaoqu)) if (!incomingXKeys.has(k)) out.xiaoquRemoved++;
+    for (const k of Object.keys(st.wishlist ?? {})) if (!incomingWKeys.has(k)) out.wishlistRemoved++;
   }
   return out;
 }
@@ -1141,16 +1386,21 @@ export async function applyUserDataImport(parsed: ParsedUserData, mode: 'merge' 
     usePersistence.setState({ lastLoadedSource: 'import', dirty: true });
     if (dirHandle && usePersistence.getState().fileState === 'ready') await saveToBoundFolderNow();
   } else {
-    // 先写入小区实体再写入足迹；不存在的 key 新增、已存在的 key 以文件记录覆盖
+    // 先写入小区实体再写入足迹 / 愿望；不存在的 key 新增、已存在的 key 以文件记录覆盖
     useTrips.getState().importXiaoqu(Object.values(parsed.xiaoqu));
     useTrips.getState().importMany(Object.values(parsed.visits));
+    if (Object.keys(parsed.wishlist ?? {}).length) {
+      useTrips.getState().importWishlist(Object.values(parsed.wishlist));
+    }
   }
   return {
     ...preview,
     skippedVisits: parsed.skippedVisits,
     skippedXiaoqu: parsed.skippedXiaoqu,
+    skippedWishlist: parsed.skippedWishlist,
     duplicateVisits: parsed.duplicateVisits,
     duplicateXiaoqu: parsed.duplicateXiaoqu,
+    duplicateWishlist: parsed.duplicateWishlist,
     issues: parsed.issues,
     warnings: parsed.warnings,
     version: parsed.version,

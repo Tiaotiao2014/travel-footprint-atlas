@@ -75,6 +75,7 @@ export default function DataTransferSection() {
   const t = useT();
   const visits = useTrips((s) => s.visits);
   const xiaoqu = useTrips((s) => s.xiaoqu);
+  const wishlist = useTrips((s) => s.wishlist);
   const fileRef = useRef<HTMLInputElement>(null);
   const [mode, setMode] = useState<Mode>('merge');
   const [exporting, setExporting] = useState(false);
@@ -84,6 +85,7 @@ export default function DataTransferSection() {
 
   const visitCount = Object.keys(visits).length;
   const xiaoquCount = Object.keys(xiaoqu).length;
+  const wishCount = Object.keys(wishlist).length;
   const busy = flow.phase === 'working';
 
   const onExport = async () => {
@@ -223,7 +225,8 @@ export default function DataTransferSection() {
     try {
       const result = await applyUserDataImport(parsed, chosenMode);
       setFlow((prev) => ({ ...prev, phase: 'done', result, step: t('完成'), pct: 100, preview: undefined }));
-      const changed = result.visitsAdded + result.visitsUpdated + result.xiaoquAdded + result.xiaoquUpdated + result.visitsRemoved + result.xiaoquRemoved;
+      const changed =
+        result.visitsAdded + result.visitsUpdated + result.xiaoquAdded + result.xiaoquUpdated + result.wishlistAdded + result.wishlistUpdated + result.visitsRemoved + result.xiaoquRemoved + result.wishlistRemoved;
       useUI.getState().showToast({
         kind: 'info',
         title: chosenMode === 'replace' ? t('已用文件替换本机数据') : changed > 0 ? t('合并导入完成') : t('没有变更'),
@@ -263,26 +266,26 @@ export default function DataTransferSection() {
         <div className="dt-card-head">
           <h4>{t('导出备份')}</h4>
           <span className="dt-count">
-            {t('当前 {v} 条足迹 · {x} 个小区', { v: visitCount, x: xiaoquCount })}
+            {t('当前 {v} 条足迹 · {x} 个小区 · {w} 条愿望', { v: visitCount, x: xiaoquCount, w: wishCount })}
           </span>
         </div>
         <dl className="dt-rules">
           <div>
             <dt>{t('文件格式')}</dt>
             <dd>
-              {t('JSON version 3，含 app、updatedAt、savedAt 与 SHA-256 校验摘要 integrity')}
+              {t('JSON version 4，含 app、updatedAt、savedAt、visits、xiaoqu、wishlist 与 SHA-256 校验摘要 integrity（兼容 v0–v3）')}
             </dd>
           </div>
           <div>
             <dt>{t('导出字段')}</dt>
             <dd>
-              {t('足迹：key、name、path、level、date?、note?、createdAt；小区：key、villageCode、villageName、villagePath、name、category?、builtYear?、households?、address?、developer?、createdAt、updatedAt?')}
+              {t('足迹：key、name、path、level、date?、note?、createdAt；小区：key、villageCode、villageName、villagePath、name、category?、builtYear?、households?、address?、developer?、createdAt、updatedAt?；愿望清单：key、name、path、level、note?、createdAt')}
             </dd>
           </div>
           <div>
             <dt>{t('排序规则')}</dt>
             <dd>
-              {t('足迹按层级 国→境外一级→省→市→县→乡镇→村→小区，同层级按 key 字典序；小区按 key 字典序；重复导出顺序稳定')}
+              {t('足迹按层级 国→境外一级→省→市→县→乡镇→村→小区，同层级按 key 字典序；小区与愿望清单按 key 字典序；重复导出顺序稳定')}
             </dd>
           </div>
           <div>
@@ -296,7 +299,7 @@ export default function DataTransferSection() {
           <button type="button" className="btn primary" onClick={() => void onExport()} disabled={exporting}>
             {exporting ? t('正在生成…') : t('导出 JSON 文件')}
           </button>
-          {visitCount + xiaoquCount === 0 && <span className="dt-note">{t('当前没有数据，将导出空备份（仍可再次导入）。')}</span>}
+          {visitCount + xiaoquCount + wishCount === 0 && <span className="dt-note">{t('当前没有数据，将导出空备份（仍可再次导入）。')}</span>}
         </div>
         {exportResult && (
           <p className="dt-result is-ok" role="status">
@@ -315,7 +318,7 @@ export default function DataTransferSection() {
       <div className="dt-card" aria-label={t('导入数据')}>
         <div className="dt-card-head">
           <h4>{t('导入备份')}</h4>
-          <span className="dt-count">{t('支持 v0 裸数组 / v1 / v2 / v3')}</span>
+          <span className="dt-count">{t('支持 v0 裸数组 / v1 / v2 / v3 / v4')}</span>
         </div>
 
         <div className="dt-mode" role="radiogroup" aria-label={t('导入方式')}>
@@ -422,23 +425,23 @@ export default function DataTransferSection() {
             </div>
             {flow.large && (
               <p className="dt-note">
-                {t('文件较大（{size}，{n} 条原始记录），已分片校验完成；确认导入时请勿关闭页面。', { size: fmtBytes(flow.fileSize ?? 0), n: parsed.inputVisits + parsed.inputXiaoqu })}
+                {t('文件较大（{size}，{n} 条原始记录），已分片校验完成；确认导入时请勿关闭页面。', { size: fmtBytes(flow.fileSize ?? 0), n: parsed.inputVisits + parsed.inputXiaoqu + parsed.inputWishlist })}
               </p>
             )}
             <dl className="dt-preview-facts">
               <div>
                 <dt>{t('文件记录')}</dt>
                 <dd>
-                  {t('有效足迹')} <b>{parsed.visitCount}</b> {t('条')} · {t('小区')} <b>{parsed.xiaoquCount}</b> {t('个')}
-                  {parsed.inputVisits + parsed.inputXiaoqu > parsed.visitCount + parsed.xiaoquCount
-                    ? t('（原始共 {n} 条）', { n: parsed.inputVisits + parsed.inputXiaoqu })
+                  {t('有效足迹')} <b>{parsed.visitCount}</b> {t('条')} · {t('小区')} <b>{parsed.xiaoquCount}</b> {t('个')} · {t('愿望')} <b>{parsed.wishCount}</b> {t('条')}
+                  {parsed.inputVisits + parsed.inputXiaoqu + parsed.inputWishlist > parsed.visitCount + parsed.xiaoquCount + parsed.wishCount
+                    ? t('（原始共 {n} 条）', { n: parsed.inputVisits + parsed.inputXiaoqu + parsed.inputWishlist })
                     : ''}
                 </dd>
               </div>
               <div>
                 <dt>{t('无效 / 重复')}</dt>
                 <dd>
-                  {t('无效足迹 {v} 条 · 无效小区 {x} 个 · 文件内重复 key {d} 条', { v: parsed.skippedVisits, x: parsed.skippedXiaoqu, d: parsed.duplicateVisits + parsed.duplicateXiaoqu })}
+                  {t('无效足迹 {v} 条 · 无效小区 {x} 个 · 无效愿望 {w} 条 · 文件内重复 key {d} 条', { v: parsed.skippedVisits, x: parsed.skippedXiaoqu, w: parsed.skippedWishlist, d: parsed.duplicateVisits + parsed.duplicateXiaoqu + parsed.duplicateWishlist })}
                 </dd>
               </div>
               <div>
@@ -449,6 +452,9 @@ export default function DataTransferSection() {
                   <br />
                   {t('小区：新增 {a} · 更新 {u} · 未变化 {s}', { a: preview.xiaoquAdded, u: preview.xiaoquUpdated, s: preview.xiaoquUnchanged })}
                   {flow.mode === 'replace' ? ` · ${t('移除')} ${preview.xiaoquRemoved}` : ''}
+                  <br />
+                  {t('愿望清单：新增 {a} · 更新 {u} · 未变化 {s}', { a: preview.wishlistAdded, u: preview.wishlistUpdated, s: preview.wishlistUnchanged })}
+                  {flow.mode === 'replace' ? ` · ${t('移除')} ${preview.wishlistRemoved}` : ''}
                 </dd>
               </div>
             </dl>
@@ -456,13 +462,13 @@ export default function DataTransferSection() {
             {parsed.issues.length > 0 && (
               <div className="dt-issues">
                 <p className="dt-issues-title">
-                  {t('无效记录原因（共 {n} 条', { n: parsed.skippedVisits + parsed.skippedXiaoqu })}
-                  {parsed.skippedVisits + parsed.skippedXiaoqu > parsed.issues.length ? t('，仅列前 {n} 条', { n: MAX_ISSUE_SHOWN }) : ''}）：
+                  {t('无效记录原因（共 {n} 条', { n: parsed.skippedVisits + parsed.skippedXiaoqu + parsed.skippedWishlist })}
+                  {parsed.skippedVisits + parsed.skippedXiaoqu + parsed.skippedWishlist > parsed.issues.length ? t('，仅列前 {n} 条', { n: MAX_ISSUE_SHOWN }) : ''}）：
                 </p>
                 <ul>
                   {parsed.issues.slice(0, MAX_ISSUE_SHOWN).map((it, i) => (
                     <li key={i}>
-                      {t('第 {n} 条{kind}：{reason}', { n: it.index + 1, kind: it.kind === 'visit' ? t('足迹') : t('小区'), reason: it.reason })}
+                      {t('第 {n} 条{kind}：{reason}', { n: it.index + 1, kind: it.kind === 'visit' ? t('足迹') : it.kind === 'xiaoqu' ? t('小区') : t('愿望'), reason: it.reason })}
                     </li>
                   ))}
                 </ul>
@@ -477,7 +483,7 @@ export default function DataTransferSection() {
               </ul>
             )}
 
-            {parsed.visitCount + parsed.xiaoquCount === 0 && (
+            {parsed.visitCount + parsed.xiaoquCount + parsed.wishCount === 0 && (
               <p className={'dt-notice' + (flow.mode === 'replace' ? ' is-bad' : '')}>
                 {flow.mode === 'replace'
                   ? t('文件里没有任何有效记录。确认替换会清空当前本机的 {v} 条足迹与 {x} 个小区。', { v: visitCount, x: xiaoquCount })
@@ -485,11 +491,11 @@ export default function DataTransferSection() {
               </p>
             )}
             {flow.mode === 'merge' &&
-              parsed.visitCount + parsed.xiaoquCount > 0 &&
-              preview.visitsAdded + preview.visitsUpdated + preview.xiaoquAdded + preview.xiaoquUpdated === 0 && (
+              parsed.visitCount + parsed.xiaoquCount + parsed.wishCount > 0 &&
+              preview.visitsAdded + preview.visitsUpdated + preview.xiaoquAdded + preview.xiaoquUpdated + preview.wishlistAdded + preview.wishlistUpdated === 0 && (
                 <p className="dt-notice">{t('文件内容与本机完全一致，没有需要新增或更新的记录；重复导入不会产生重复项。')}</p>
               )}
-            {flow.mode === 'replace' && visitCount + xiaoquCount > 0 && (
+            {flow.mode === 'replace' && visitCount + xiaoquCount + wishCount > 0 && (
               <p className="dt-notice is-bad">
                 {t('替换将覆盖当前本机的 {v} 条足迹与 {x} 个小区；其中 {rv} 条足迹、{rx} 个小区会因文件里没有而被移除。', { v: visitCount, x: xiaoquCount, rv: preview.visitsRemoved, rx: preview.xiaoquRemoved })}
               </p>
@@ -501,18 +507,18 @@ export default function DataTransferSection() {
                 className={'btn ' + (flow.mode === 'replace' ? 'danger' : 'primary')}
                 disabled={
                   flow.mode === 'merge' &&
-                  preview.visitsAdded + preview.visitsUpdated + preview.xiaoquAdded + preview.xiaoquUpdated === 0
+                  preview.visitsAdded + preview.visitsUpdated + preview.xiaoquAdded + preview.xiaoquUpdated + preview.wishlistAdded + preview.wishlistUpdated === 0
                 }
                 title={
                   flow.mode === 'merge' &&
-                  preview.visitsAdded + preview.visitsUpdated + preview.xiaoquAdded + preview.xiaoquUpdated === 0
+                  preview.visitsAdded + preview.visitsUpdated + preview.xiaoquAdded + preview.xiaoquUpdated + preview.wishlistAdded + preview.wishlistUpdated === 0
                     ? t('没有需要新增或更新的内容')
                     : undefined
                 }
                 onClick={() => void onConfirmImport()}
               >
                 {flow.mode === 'replace'
-                  ? parsed.visitCount + parsed.xiaoquCount === 0
+                  ? parsed.visitCount + parsed.xiaoquCount + parsed.wishCount === 0
                     ? t('确认清空并替换')
                     : t('确认替换本机')
                   : t('确认合并导入')}
@@ -539,13 +545,17 @@ export default function DataTransferSection() {
                 {t('小区：新增')} <b>{result.xiaoquAdded}</b> · {t('更新')} <b>{result.xiaoquUpdated}</b> · {t('未变化')} <b>{result.xiaoquUnchanged}</b>
                 {result.mode === 'replace' ? ` · ${t('移除')} ${result.xiaoquRemoved}` : ''}
               </li>
-              {result.skippedVisits + result.skippedXiaoqu > 0 && (
+              <li>
+                {t('愿望清单：新增')} <b>{result.wishlistAdded}</b> · {t('更新')} <b>{result.wishlistUpdated}</b> · {t('未变化')} <b>{result.wishlistUnchanged}</b>
+                {result.mode === 'replace' ? ` · ${t('移除')} ${result.wishlistRemoved}` : ''}
+              </li>
+              {result.skippedVisits + result.skippedXiaoqu + result.skippedWishlist > 0 && (
                 <li>
-                  {t('跳过无效记录：足迹 {v} 条 · 小区 {x} 个', { v: result.skippedVisits, x: result.skippedXiaoqu })}
+                  {t('跳过无效记录：足迹 {v} 条 · 小区 {x} 个 · 愿望 {w} 条', { v: result.skippedVisits, x: result.skippedXiaoqu, w: result.skippedWishlist })}
                 </li>
               )}
-              {result.duplicateVisits + result.duplicateXiaoqu > 0 && (
-                <li>{t('文件内重复 key：{n} 条（已保留最后一条）', { n: result.duplicateVisits + result.duplicateXiaoqu })}</li>
+              {result.duplicateVisits + result.duplicateXiaoqu + result.duplicateWishlist > 0 && (
+                <li>{t('文件内重复 key：{n} 条（已保留最后一条）', { n: result.duplicateVisits + result.duplicateXiaoqu + result.duplicateWishlist })}</li>
               )}
             </ul>
             {result.issues.length > 0 && (
@@ -554,7 +564,7 @@ export default function DataTransferSection() {
                 <ul>
                   {result.issues.slice(0, 5).map((it, i) => (
                     <li key={i}>
-                      {t('第 {n} 条{kind}：{reason}', { n: it.index + 1, kind: it.kind === 'visit' ? t('足迹') : t('小区'), reason: it.reason })}
+                      {t('第 {n} 条{kind}：{reason}', { n: it.index + 1, kind: it.kind === 'visit' ? t('足迹') : it.kind === 'xiaoqu' ? t('小区') : t('愿望'), reason: it.reason })}
                     </li>
                   ))}
                 </ul>
@@ -568,7 +578,7 @@ export default function DataTransferSection() {
               </ul>
             )}
             <p className="dt-note">
-              {t('当前本机：{v} 条足迹 · {x} 个小区。', { v: Object.keys(useTrips.getState().visits).length, x: Object.keys(useTrips.getState().xiaoqu).length })}
+              {t('当前本机：{v} 条足迹 · {x} 个小区 · {w} 条愿望。', { v: Object.keys(useTrips.getState().visits).length, x: Object.keys(useTrips.getState().xiaoqu).length, w: Object.keys(useTrips.getState().wishlist).length })}
               {result.mode === 'merge' ? t('再次导入同一文件时全部记录会显示为「未变化」，不会重复添加。') : t('可随时再次导入其他备份替换。')}
             </p>
             <div className="dt-actions">

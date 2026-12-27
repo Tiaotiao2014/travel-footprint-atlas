@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { DEMO_VISITS, DEMO_XIAOQU } from '../lib/demoData';
 import type { Visit } from '../lib/data';
-import { LEVEL_GRAIN, LEVEL_LABEL } from '../lib/keys';
+import { ctxPathFor, LEVEL_GRAIN, LEVEL_LABEL } from '../lib/keys';
 import { useTrips, useUI, useBootStore } from '../lib/store';
 import { useLang, useT, localizeName } from '../lib/i18n';
 
@@ -14,6 +14,12 @@ export default function VisitsPanel() {
   const remove = useTrips((s) => s.remove);
   const xiaoqu = useTrips((s) => s.xiaoqu);
   const openXiaoquDialog = useUI((s) => s.openXiaoquDialog);
+  const openTimeline = useUI((s) => s.openTimeline);
+  const navigate = useUI((s) => s.navigate);
+  const meta = useBootStore((s) => s.meta);
+  const wishlist = useTrips((s) => s.wishlist);
+  const toggleWish = useTrips((s) => s.toggleWish);
+  const wishes = useMemo(() => Object.values(wishlist).sort((a, b) => b.createdAt - a.createdAt), [wishlist]);
 
   const list = useMemo(() => Object.values(visits).sort((a, b) => b.createdAt - a.createdAt), [visits]);
   const countryCount = list.filter((v) => v.level === 'country').length;
@@ -38,6 +44,9 @@ export default function VisitsPanel() {
   return (
     <div className="visits">
       <div className="visits-actions">
+        <button type="button" className="btn primary" onClick={openTimeline}>
+          {t('年度回顾 · 时间线')}
+        </button>
         <button type="button" className="btn" onClick={seed}>
           {t('载入示例足迹')}
         </button>
@@ -46,8 +55,40 @@ export default function VisitsPanel() {
         </button>
       </div>
       <p className="visits-hint">
-        {t('备份导出与导入恢复已统一移至页脚「设置 → 数据导入 / 导出」；本页只负责查看、编辑与清空足迹。')}
+        {t('备份导出与导入恢复已统一移至页脚「设置 → 数据导入 / 导出」；本页只负责查看、编辑与清空足迹。Ctrl+Z 撤销 / Ctrl+Shift+Z 重做。')}
       </p>
+
+      {wishes.length > 0 && (
+        <section className="wish-block" aria-label={t('愿望清单')}>
+          <div className="wish-head">
+            <b>{t('愿望清单')}</b>
+            <span>{wishes.length}</span>
+          </div>
+          <ul className="wish-list">
+            {wishes.map((w) => (
+              <li key={w.key}>
+                <button
+                  type="button"
+                  className="wish-name"
+                  title={t('查看详情')}
+                  onClick={() => meta && navigate(ctxPathFor(w.key, meta.special), w.key)}
+                >
+                  {w.name}
+                </button>
+                <button
+                  type="button"
+                  className="wish-remove"
+                  aria-label={t('移除 {name}', { name: w.name })}
+                  title={t('从愿望清单移除')}
+                  onClick={() => toggleWish(w.key)}
+                >
+                  ×
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {list.length === 0 ? (
         <div className="empty">

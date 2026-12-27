@@ -50,7 +50,7 @@ import {
   useSettings,
   type BasemapId,
 } from '../lib/settings';
-import { useBootStore, useUI } from '../lib/store';
+import { useBootStore, useUI, useTrips } from '../lib/store';
 import { useT, useLang, usesWesternNames } from '../lib/i18n';
 
 // MapLibre v6 以独立模块 worker 运行；显式指定 URL，避免打包器改写 import.meta.url 后找不到 worker
@@ -193,6 +193,23 @@ function lineLayer(id: string, source: string): Record<string, unknown> {
   };
 }
 
+/** 愿望清单描边层：对 feature-state.w 为真的要素叠加金色虚线，与足迹着色区分 */
+function wishLayer(id: string, source: string): Record<string, unknown> {
+  return {
+    id,
+    type: 'line',
+    source,
+    layout: { 'line-join': 'round', 'line-cap': 'round', visibility: 'none' },
+    paint: {
+      'line-color': '#c58b2a',
+      // MapLibre 不允许在 filter 中使用 feature-state，改用透明度表达式
+      'line-opacity': ['case', ['boolean', ['feature-state', 'w'], false], 0.95, 0],
+      'line-width': ['interpolate', ['linear'], ['zoom'], 1, 1.7, 5, 2.4, 10, 3.2],
+      'line-dasharray': [2.4, 1.7],
+    },
+  };
+}
+
 /** 选中高亮：精确匹配；或下级节点回溯高亮所属区县 / 地市（地图最细只画到区县，市级选中时高亮其下全部区县） */
 function isSelectedFeature(k: string, selKey: string | null): boolean {
   if (!selKey) return false;
@@ -241,6 +258,7 @@ export default function MapView() {
   const selectedKeyRef = useRef<string | null>(null);
   selectedKeyRef.current = selectedKey;
   const lit = useLit();
+  const wishlist = useTrips((s) => s.wishlist);
   const basemap = useSettings((s) => s.settings.basemap);
   const refreshEnabled = useSettings((s) => s.settings.refreshEnabled);
   const showTowns = useSettings((s) => s.settings.showTowns);
@@ -736,6 +754,9 @@ export default function MapView() {
         for (const l of layers) {
           map.addLayer(l as never);
         }
+        for (const l of [wishLayer('wish-world', 'world'), wishLayer('wish-cnprov', 'cnprov'), wishLayer('wish-pref', 'pref'), wishLayer('wish-county', 'county'), wishLayer('wish-admin1', 'admin1')]) {
+          map.addLayer(l as never);
+        }
         for (const id of ['cnprov-fill', 'cnprov-line', 'pref-fill', 'pref-line', 'county-fill', 'county-line', 'admin1-fill', 'admin1-line', 'admin1-label', 'country-label', 'country-label-minor', 'china-border-line']) {
           map.setLayoutProperty(id, 'visibility', 'none');
         }
@@ -1166,6 +1187,11 @@ export default function MapView() {
     vis('county-line', layerMode === 'county');
     vis('admin1-fill', layerMode === 'admin1');
     vis('admin1-line', layerMode === 'admin1');
+    vis('wish-world', layerMode === 'world');
+    vis('wish-cnprov', layerMode === 'prov');
+    vis('wish-pref', layerMode === 'pref');
+    vis('wish-county', layerMode === 'county');
+    vis('wish-admin1', layerMode === 'admin1');
     vis('admin1-label', layerMode === 'admin1' && !!admin1State.data);
     vis('country-label', !chinaMode && countryLabels.length > 0);
     vis('country-label-minor', !chinaMode && countryLabels.length > 0);
@@ -1221,6 +1247,15 @@ export default function MapView() {
     const sync = () => {
       const m = mapRef.current;
       if (!m) return;
+      const wishKeys = new Set(Object.keys(wishlist));
+      const wishHere = (k: string): boolean => {
+        if (wishKeys.has(k)) return true;
+        if (k.startsWith('p:')) return wishKeys.has(CHINA);
+        if (k.startsWith('m:')) return wishKeys.has('p:' + codeOf(k).slice(0, 2)) || wishKeys.has(CHINA);
+        if (k.startsWith('a:')) return wishKeys.has('m:' + codeOf(k).slice(0, 4)) || wishKeys.has('p:' + codeOf(k).slice(0, 2)) || wishKeys.has(CHINA);
+        if (k.startsWith('r:')) return wishKeys.has('c:' + codeOf(k).split(':')[0]);
+        return false;
+      };
       const apply = (source: string, fc: FeatureCollection | null | undefined) => {
         if (!fc) return;
         for (const f of fc.features) {
@@ -1229,7 +1264,7 @@ export default function MapView() {
           // 区县层显示在市级上下文时，已盖章的地市也要让下属区县整体着色（地图最细只到区县）
           const litHere = lit.has(k) || (k.startsWith('a:') && lit.has('m:' + codeOf(k).slice(0, 4)));
           try {
-            m.setFeatureState({ source, id: k }, { v: litHere, s: isSelectedFeature(k, selectedKeyRef.current) });
+            m.setFeatureState({ source, id: k }, { v: litHere, s: isSelectedFeature(k, selectedKeyRef.current), w: wishHere(k) });
           } catch {
             /* 数据尚未进入 source 时忽略，idle 后会重试 */
           }
@@ -1244,7 +1279,7 @@ export default function MapView() {
     syncRef.current = sync;
     if (!map || !ready) return;
     sync();
-  }, [ready, lit, lastKey, prefState.data, countyState.data, admin1State.data, worldGeo, chinaGeo, styleEpoch]);
+  }, [ready, lit, wishlist, lastKey, prefState.data, countyState.data, admin1State.data, worldGeo, chinaGeo, styleEpoch]);
 
   // 选中项变化时重新着色
   useEffect(() => {

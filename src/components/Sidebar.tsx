@@ -7,7 +7,10 @@ import VisitsPanel from './VisitsPanel';
 import PersistenceBanner from './PersistenceBanner';
 import { usePersistence } from '../lib/persistence';
 import { useStorageHealth } from '../lib/safeStorage';
-import { useT } from '../lib/i18n';
+import { useT, useLang, localizeName } from '../lib/i18n';
+import { useNav } from '../lib/nav';
+import { ctxPathFor } from '../lib/keys';
+import { getNode, nameOf } from '../lib/registry';
 
 function fmt(n: number): string {
   return n.toLocaleString('zh-CN');
@@ -99,6 +102,81 @@ function Stats() {
   );
 }
 
+function QuickJumps() {
+  const t = useT();
+  const lang = useLang();
+  const favorites = useNav((s) => s.favorites);
+  const recent = useNav((s) => s.recent);
+  const meta = useBootStore((s) => s.meta);
+  const world = useBootStore((s) => s.world);
+  const navigate = useUI((s) => s.navigate);
+  const selectedKey = useUI((s) => s.selectedKey);
+  if (!meta) return null;
+  const labelOf = (k: string): string => {
+    if (k.startsWith('c:')) {
+      const c = world.find((w) => w.iso3 === k.slice(2));
+      if (c) return localizeName(lang, c.zh, c.en, k);
+    }
+    return getNode(k)?.name ?? nameOf(k);
+  };
+  const items = [
+    ...favorites.map((k) => ({ k, fav: true })),
+    ...recent.filter((k) => !favorites.includes(k)).map((k) => ({ k, fav: false })),
+  ].slice(0, 8);
+  if (!items.length) return null;
+  return (
+    <div className="quick-jump" role="group" aria-label={t('收藏与最近访问')}>
+      {items.map(({ k, fav }) => (
+        <button
+          key={k}
+          type="button"
+          className={'qj-chip' + (fav ? ' is-fav' : '') + (selectedKey === k ? ' is-active' : '')}
+          title={`${fav ? t('收藏') : t('最近访问')} · ${labelOf(k)}`}
+          onClick={() => navigate(ctxPathFor(k, meta.special), k)}
+        >
+          <span aria-hidden="true">{fav ? '★' : '◦'}</span>
+          {labelOf(k)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function HistoryButtons() {
+  const t = useT();
+  const canUndo = useTrips((s) => s.past.length > 0);
+  const canRedo = useTrips((s) => s.future.length > 0);
+  const toast = (title: string) => useUI.getState().showToast({ kind: 'info', title });
+  return (
+    <div className="undo-pair" role="group" aria-label={t('撤销与重做')}>
+      <button
+        type="button"
+        className="undo-btn"
+        disabled={!canUndo}
+        title={t('撤销（Ctrl+Z）')}
+        aria-label={t('撤销')}
+        onClick={() => {
+          if (useTrips.getState().undo()) toast(t('已撤销上一步'));
+        }}
+      >
+        ↶
+      </button>
+      <button
+        type="button"
+        className="undo-btn"
+        disabled={!canRedo}
+        title={t('重做（Ctrl+Shift+Z）')}
+        aria-label={t('重做')}
+        onClick={() => {
+          if (useTrips.getState().redo()) toast(t('已重做'));
+        }}
+      >
+        ↷
+      </button>
+    </div>
+  );
+}
+
 export default function Sidebar() {
   const t = useT();
   const tab = useUI((s) => s.tab);
@@ -145,6 +223,9 @@ export default function Sidebar() {
 
       <SearchBox />
 
+      <QuickJumps />
+
+      <div className="tabs-row">
       <nav className="tabs" role="tablist" aria-label={t('侧栏视图')}>
         <button
           type="button"
@@ -165,6 +246,8 @@ export default function Sidebar() {
           {t('足迹')}<span className="tab-count">{visitsCount}</span>
         </button>
       </nav>
+      <HistoryButtons />
+      </div>
 
       <PersistenceBanner />
 

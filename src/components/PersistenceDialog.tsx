@@ -4,11 +4,15 @@ import {
   bindDataFolder,
   DATA_FILE,
   dismissPersistenceError,
+  HISTORY_MAX,
+  listBackupHistory,
   readFromBoundFolder,
   rebuildDataFile,
+  restoreBackupHistory,
   saveToBoundFolderNow,
   unbindDataFolder,
   usePersistence,
+  type HistoryEntry,
 } from '../lib/persistence';
 import { useStorageHealth } from '../lib/safeStorage';
 import { useTrips, useUI } from '../lib/store';
@@ -44,11 +48,25 @@ export default function PersistenceDialog() {
   const dialogRef = useRef<HTMLDivElement>(null);
   const [localError, setLocalError] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [history, setHistory] = useState<HistoryEntry[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+
+  const reloadHistory = async (): Promise<void> => {
+    setHistoryLoading(true);
+    try {
+      setHistory(await listBackupHistory());
+    } catch {
+      setHistory([]);
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
 
   useEffect(() => {
     if (!open) return;
     dialogRef.current?.focus();
     setLocalError(null);
+    void reloadHistory();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
@@ -74,6 +92,9 @@ export default function PersistenceDialog() {
         return;
       }
       if (okMsg) showToast({ kind: 'info', title: t(okMsg), sub: okSub ? t(okSub) : undefined });
+      if (['save', 'reshape', 'bind', 'auth', 'read', 'rebuild'].includes(name) || name.startsWith('restore-')) {
+        void reloadHistory();
+      }
     } catch (e) {
       setLocalError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -298,6 +319,61 @@ export default function PersistenceDialog() {
           )}
         </section>
 
+        {/* 历史版本 */}
+        <section className="pd-section" aria-label={t('历史版本')}>
+          <h3>{t('历史版本（最近 {n} 份）', { n: HISTORY_MAX })}</h3>
+          <p className="pd-hint">
+            {t('每次自动写入前，先把上一版主文件另存为 xingji-atlas-hist-<时间戳>.json，只保留最近 10 份；可随时回滚到任一版本。')}
+          </p>
+          {p.fileState === 'unsupported' || !p.supported ? (
+            <p className="pd-hint">{t('当前浏览器不支持文件夹绑定，无法保存历史版本；请用「设置 → 数据导入 / 导出」手动导出备份。')}</p>
+          ) : history.length === 0 ? (
+            <p className="pd-hint">
+              {historyLoading
+                ? t('正在读取历史版本…')
+                : p.fileState === 'ready'
+                  ? t('暂无可回滚的历史版本；继续修改并保存后会自动生成。')
+                  : t('绑定数据文件夹后，自动写入前会保留最近 10 个历史版本。')}
+            </p>
+          ) : (
+            <ul className="pd-history">
+              {history.map((h) => (
+                <li key={h.name}>
+                  <div className="pd-history-info">
+                    <b>{fmtTime(h.updatedAt, localeTag(lang))}</b>
+                    <span>
+                      {t('{v} 条足迹 · {x} 个小区 · {w} 条愿望 · {size}', {
+                        v: h.visits,
+                        x: h.xiaoqu,
+                        w: h.wishlist,
+                        size: h.bytes < 1024 ? `${h.bytes} B` : `${(h.bytes / 1024).toFixed(1)} KB`,
+                      })}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={!!busyAction}
+                    onClick={() => {
+                      if (!window.confirm(t('恢复到此历史版本？当前数据会先保留为备份与历史。'))) return;
+                      void run('restore-' + h.name, () => restoreBackupHistory(h.name), '已恢复到历史版本');
+                    }}
+                  >
+                    {t('恢复此版本')}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {p.fileState === 'ready' && (
+            <div className="pd-actions">
+              <button type="button" className="btn" onClick={() => void reloadHistory()} disabled={historyLoading || !!busyAction}>
+                {t('刷新历史列表')}
+              </button>
+            </div>
+          )}
+        </section>
+
         {/* 导入导出入口已迁移 */}
         <section className="pd-section" aria-label={t('导入导出入口')}>
           <h3>{t('导入 / 导出')}</h3>
@@ -323,6 +399,18 @@ export default function PersistenceDialog() {
               </dd>
             </div>
             <div>
+              <dt>{t('愿望清单')} <code>wishlist</code></dt>
+              <dd>
+                {t('key（层级前缀 c/r/p/m/a/s/v/x）、name、path、level、note?（≤300 字）、createdAt')}
+              </dd>
+            </div>
+            <div>
+              <dt>{t('历史版本')}</dt>
+              <dd>
+                {t('同一文件夹内的 xingji-atlas-hist-<毫秒时间戳>.json，保留最近 10 份；不随数据导出。')}
+              </dd>
+            </div>
+            <div>
               <dt>{t('不包含')}</dt>
               <dd>{t('偏好设置（底图 / 启动视图等）、离线底图缓存、区划 / 地标 / 地域介绍等只读静态数据。这些保存在浏览器或随应用版本提供，清理站点数据后会恢复默认。')}</dd>
             </div>
@@ -336,6 +424,7 @@ export default function PersistenceDialog() {
             <li>{t('初始化：先同步读取浏览器 localStorage 热副本；再异步检查已绑定文件夹。自动恢复时数据文件与本机都有数据以 updatedAt 新者为准；文件较新或本机为空则载入文件，本机较新则回写文件；时间相同以文件为准。')}</li>
             <li>{t('更新：盖章、改日期 / 备注、小区增删改、导入、载入示例、清空等任何改动都会更新 updatedAt，同步写入 localStorage，并在 0.35 秒防抖后写入数据文件；页面隐藏 / 离开时立即冲刷未写入改动。')}</li>
             <li>{t('版本与校验：当前文件格式 v3；启动与导入逐条校验（key 前缀、字段类型 / 长度、日期格式），无效记录跳过并计数提示；v0 裸数组 / v1（仅 visits）/ v2 自动升级；高于 v3 的文件尽力读取已知字段并提示。写入前保留旧版为 xingji-atlas.bak.json，主文件带 SHA-256 摘要；摘要不一致仍按有效字段恢复并提示。')}</li>
+            <li>{t('v4 新增愿望清单 wishlist 字段，排序按 key 字典序，与足迹 / 小区一同校验并计入 SHA-256 摘要；v0–v3 旧文件自动按原规则校验并升级读取。')}</li>
             <li>{t('损坏处理：主文件 JSON 解析 / 格式校验失败 → 另存损坏副本 → 尝试 xingji-atlas.bak.json 自动恢复；备份也损坏则暂停自动写入并保留现场，等待导入 / 重建 / 导出。localStorage 损坏时忽略该存档、保留 xingji.atlas.v1.corrupt 副本并以空数据启动。')}</li>
             <li>{t('清理站点数据的保留边界：磁盘上的 xingji-atlas.json 与 xingji-atlas.bak.json 不受浏览器清缓存 / 清站点数据影响；被清理的是 localStorage 热副本、IndexedDB 中的文件夹句柄、偏好设置与离线瓦片缓存。若只清缓存且句柄仍在，重新打开可自动恢复；若句柄被清或权限被收回，需重新绑定 / 授权同一文件夹（文件仍在）；若同时删除磁盘文件且没有导出备份，则数据不可恢复。')}</li>
             <li>{t('换浏览器 / 换设备：纯本地网页无法跨浏览器自动发现文件。请在新浏览器中打开应用 → 「数据」→「绑定数据文件夹」选择同一文件夹（或在「设置 → 数据导入 / 导出」用「替换本机」选择导出的 JSON）。本项目不提供账号、云同步或任何上传；也不保证在移动端 / 不支持 File System Access API 的浏览器中自动写盘，这些环境仅 localStorage + 手动导出 / 导入。')}</li>

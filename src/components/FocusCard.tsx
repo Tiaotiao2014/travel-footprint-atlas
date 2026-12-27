@@ -3,6 +3,7 @@ import { useLang, useT, localizeName, localeTag } from '../lib/i18n';
 import { CHINA, codeOf, ctxPathFor, LEVEL_HINT, LEVEL_LABEL, levelOf } from '../lib/keys';
 import { getNode, useRegistryVersion } from '../lib/registry';
 import { stampAt, useBootStore, useTrips, useUI } from '../lib/store';
+import { useNav } from '../lib/nav';
 import type { Xiaoqu } from '../lib/xiaoqu';
 import RegionIntro from './RegionIntro';
 
@@ -20,6 +21,10 @@ export default function FocusCard() {
   const visits = useTrips((s) => s.visits);
   const xiaoqu = useTrips((s) => s.xiaoqu);
   const openXiaoquDialog = useUI((s) => s.openXiaoquDialog);
+  const wishlist = useTrips((s) => s.wishlist);
+  const toggleWish = useTrips((s) => s.toggleWish);
+  const favorites = useNav((s) => s.favorites);
+  const toggleFavorite = useNav((s) => s.toggleFavorite);
   const lit = useLit();
   useRegistryVersion();
 
@@ -29,6 +34,8 @@ export default function FocusCard() {
   const visit = visits[key];
   const exact = !!visit;
   const isLit = lit.has(key);
+  const wished = !!wishlist[key];
+  const faved = favorites.includes(key);
   const isNonCnCountry = key.startsWith('c:') && key !== CHINA;
   const hasAdmin1 = isNonCnCountry && (admin1Index[codeOf(key)] ?? 0) > 0;
   const hasChildren = key === CHINA || hasAdmin1 || lvl === 'province' || lvl === 'city' || lvl === 'county' || lvl === 'town';
@@ -80,6 +87,30 @@ export default function FocusCard() {
       <div className="focus-actions">
         <button type="button" className={'btn ' + (exact ? 'is-stamped' : 'primary')} onClick={() => stampAt(key)}>
           {exact ? t('已盖章 · 点击撤销') : t('盖章 · 标记到访')}
+        </button>
+        <button
+          type="button"
+          className={'btn' + (wished ? ' is-wished' : '')}
+          aria-pressed={wished}
+          onClick={() => {
+            const on = toggleWish(key);
+            useUI.getState().showToast({ kind: 'info', title: on ? t('已加入愿望清单') : t('已从愿望清单移除'), sub: title });
+          }}
+        >
+          {wished ? t('★ 已想去') : t('☆ 想去')}
+        </button>
+        <button
+          type="button"
+          className={'btn icon-btn' + (faved ? ' is-faved' : '')}
+          aria-pressed={faved}
+          aria-label={t('收藏')}
+          title={faved ? t('取消收藏') : t('加入收藏')}
+          onClick={() => {
+            const on = toggleFavorite(key);
+            useUI.getState().showToast({ kind: 'info', title: on ? t('已收藏') : t('已取消收藏'), sub: title });
+          }}
+        >
+          {faved ? '★' : '☆'}
         </button>
         {xq && (
           <button type="button" className="btn" onClick={() => openXiaoquDialog(xq.villageCode, key)}>

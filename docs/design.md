@@ -338,14 +338,15 @@ npm run build-cn-subcounty    →  scripts/build-cn-subcounty.mjs    →  public
 
 ## 6. 存储与备份
 
-- **持久化**：以磁盘数据文件为主、`localStorage['xingji.atlas.v1']` 为热副本 / 兜底（见 §6.3）。localStorage 里存 `visits`、`xiaoqu` 与 `updatedAt`；旧版仅含 `visits` 的存档自动兼容合并。
+- **持久化**：以磁盘数据文件为主、`localStorage['xingji.atlas.v1']` 为热副本 / 兜底（见 §6.3）。localStorage 里存 `visits`、`xiaoqu`、`wishlist` 与 `updatedAt`（store 版本 v3，旧版缺失字段自动补空）；`useNav` 另存收藏与最近访问（`xingji.nav.v1`，仅 key 列表）；撤销 / 重做历史 `past/future` 仅存内存不落盘。
   ```ts
   interface Visit { key: string; name: string; path: string; level: Level; date?: string; note?: string; createdAt: number }
-  // 持久化状态：{ visits: Record<string, Visit>, xiaoqu: Record<string, Xiaoqu>, updatedAt: number }
+  // 持久化状态：{ visits, xiaoqu, wishlist: Record<string, WishItem>, updatedAt }
+  // WishItem: { key, name, path, level, note?, createdAt }
   ```
   `path` 为完整路径（含自身；国家为所属大洲），直接由盖章时的名册生成，导入时不依赖当时目录是否已加载。
-- **导出**：`{ app: 'xingji-atlas', version: 3, updatedAt, savedAt, visits: [...], xiaoqu: [...], integrity: { algorithm: 'SHA-256', digest } }`；字段：足迹 `key/name/path/level/date?/note?/createdAt`、小区全部持久化字段；排序：足迹按层级 国→境外一级→省→市→县→乡镇→村→小区、同层级按 `key` 字典序，小区按 `key` 字典序；文件名 `xingji-footprints-YYYYMMDD-HHmmss.json`（本地时间，同一秒重复导出自动追加 `-2`、`-3`…）。与磁盘数据文件同构。
-- **导入（设置页「数据导入 / 导出」）**：兼容 v0 裸 `visits` 数组、v1（仅 `visits`）、v2（`visits`+`xiaoqu`）、v3；先做文件级预检（仅 `.json`、非空、≤50MB、有效 JSON、app 标识），再逐条校验 key 前缀（`c/r/p/m/a/s/v/x`）、字段类型与长度；大文件分片校验并回报进度；解析后先给出预览（有效 / 无效数量与原因、文件内重复 key、相对本机的 新增 / 更新 / 未变化 / 替换移除），确认后才写入；先导小区再导足迹；合并模式同 key 以文件记录为准且重复执行幂等，替换模式整体覆盖并提示将移除的记录；空文件 / 全无效 / 无变更场景均明确提示并禁用无意义确认。原足迹页与数据页的导入导出入口已移除，避免重复。
+- **导出**：`{ app: 'xingji-atlas', version: 4, updatedAt, savedAt, visits: [...], xiaoqu: [...], wishlist: [...], integrity: { algorithm, digest } }`；字段：足迹 `key/name/path/level/date?/note?/createdAt`、小区全部持久化字段、愿望 `key/name/path/level/note?/createdAt`；排序：足迹按层级 国→境外一级→省→市→县→乡镇→村→小区、同层级按 `key` 字典序，小区与愿望按 `key` 字典序；文件名 `xingji-footprints-YYYYMMDD-HHmmss.json`（本地时间，同一秒重复导出自动追加 `-2`、`-3`…）。与磁盘数据文件同构。
+- **导入（设置页「数据导入 / 导出」）**：兼容 v0 裸 `visits` 数组、v1（仅 `visits`）、v2（`visits`+`xiaoqu`）、v3、v4（+`wishlist`）；先做文件级预检（仅 `.json`、非空、≤50MB、有效 JSON、app 标识），再逐条校验 key 前缀（`c/r/p/m/a/s/v/x`）、字段类型与长度；大文件分片校验并回报进度；解析后先给出预览（有效 / 无效数量与原因、文件内重复 key、相对本机的 新增 / 更新 / 未变化 / 替换移除），确认后才写入；先导小区再导足迹；合并模式同 key 以文件记录为准且重复执行幂等，替换模式整体覆盖并提示将移除的记录；空文件 / 全无效 / 无变更场景均明确提示并禁用无意义确认。原足迹页与数据页的导入导出入口已移除，避免重复。
 - **清空**：二次确认（原生 `confirm`），提示先导出。
 - 所有修改（盖章、撤销、日期、备注、删除、导入）即时落盘，无「保存」按钮。
 
@@ -385,6 +386,14 @@ npm run build-cn-subcounty    →  scripts/build-cn-subcounty.mjs    →  public
 
 
 
+### 6.2.1 撤销 / 重做、愿望清单、收藏与时间线
+
+- **撤销 / 重做**：`useTrips` 内存历史栈 `past / future`（最多 40 步），所有写操作（盖章、改日期备注、小区增删改、愿望切换、导入、示例、清空）先 `pushHistory`；连续输入（`visit:<key>` / `xq:<key>`）900ms 内合并为一步。`undo()` / `redo()` 回放快照并恢复小区名册；外部载入（文件 / 导入 / 历史恢复）调用 `resetTripHistory()` 清空。全局快捷键 `Ctrl/Cmd+Z`、`Ctrl/Cmd+Shift+Z`、`Ctrl+Y`（输入框内跳过）；侧栏 ↶ / ↷ 按钮同源。持久化订阅同时监听 `wishlist` 引用，保证改动触发 `updatedAt` 与自动写盘。
+- **愿望清单**：`wishlist` 独立于访问足迹存储（`WishItem`），详情卡片「☆ 想去」切换；地图为 5 个面图层各加一条 `wish-*` line 层（`feature-state.w` 经透明度表达式显隐——MapLibre 不允许 filter 使用 feature-state），金色虚线描边，并按 区县→地市→省→国家 回溯；导出 / 导入 / 历史版本全部纳入 v4。
+- **收藏与最近访问**：`src/lib/nav.ts`（`xingji.nav.v1`）存 key 列表；`useUI.navigate / select` 自动记录最近访问（上限 8）；侧栏搜索框下方渲染快捷标签（★ 收藏 / 最近），点击经 `ctxPathFor` 恢复上下文。
+- **年度回顾与成就**：`TimelineDialog`（`timelineOpen`）按年 / 月统计足迹、柱状分布、时间线分组；14 项成就由 `visits` / `lit` / `xiaoqu` / 国家大洲汇总计算；`canvas 1200×1600` 纯本地生成 PNG 海报（标题、概览、逐年 / 月度柱状图、代表性足迹、成就、页脚）并触发下载；海报文案接入 i18n（未覆盖语种回退简体中文）。
+- **历史版本**：`writeSnapshot` 写入主文件前，把上一版有效主文件另存为 `xingji-atlas-hist-<updatedAt>.json`，按时间戳保留最近 10 份（依赖目录句柄 `entries()` / `removeEntry()`，不支持时静默跳过）；`listBackupHistory` / `restoreBackupHistory` 供数据面板列出与回滚，恢复时当前数据会先进入备份与历史。
+
 ### 6.3 用户数据持久化（磁盘数据文件 + 浏览器兜底）
 
 **目标**：页面刷新、关闭重开、清理浏览器缓存 / 站点数据、换浏览器后仍能恢复用户数据；并明确纯本地 Web 的能力边界。
@@ -402,7 +411,8 @@ npm run build-cn-subcounty    →  scripts/build-cn-subcounty.mjs    →  public
 #### 6.3.2 存储介质与文件格式
 
 - **主存储**：用户选定的本地文件夹（File System Access API `showDirectoryPicker`，仅 Chromium 桌面且 https / localhost）。写入两个文件：
-  - `xingji-atlas.json`：当前数据（v3，缩进 2 空格）；
+  - `xingji-atlas.json`：当前数据（v4，缩进 2 空格）；
+  - `xingji-atlas-hist-<毫秒时间戳>.json`：历史版本，每次写入前保留上一版，最多 10 份（`HISTORY_MAX`），可在数据面板回滚；
   - `xingji-atlas.bak.json`：每次覆盖主文件前复制上一份**仍能通过解析校验**的旧主文件；损坏的主文件不会污染备份。
   - 损坏原件另存为 `xingji-atlas-corrupt-{timestamp}.json`。
 - **文件结构**：
@@ -446,7 +456,7 @@ npm run build-cn-subcounty    →  scripts/build-cn-subcounty.mjs    →  public
 
 #### 6.3.5 版本兼容与校验策略
 
-- **版本**：当前 v3。读取支持 v0（裸 `visits` 数组）、v1（仅 `visits`）、v2（`visits` + `xiaoqu`，无 `updatedAt` 时从 `exportedAt` 或记录 `createdAt` 推导）；带 `app` 字段时必须等于 `xingji-atlas`；版本高于 v3 时尽力读取已知字段并给出警告；未知字段一律忽略，不回写未知格式。
+- **版本**：当前 v4。读取支持 v0（裸 `visits` 数组）、v1（仅 `visits`）、v2（`visits` + `xiaoqu`）、v3（三者为 v4 兼容基线），v4 增 `wishlist`；无 `updatedAt` 时从 `exportedAt` 或记录 `createdAt` 推导；带 `app` 字段时必须等于 `xingji-atlas`；校验摘要按文件自身版本对应字段计算（v3 及以前不含 wishlist，v4 起包含），版本高于 v4 时尽力读取已知字段并给出警告；未知字段一律忽略。
 - **字段校验**：`sanitizeVisit`（`src/lib/records.ts`）与 `sanitizeXiaoqu`（`src/lib/xiaoqu.ts`）逐条执行；key 不合法、类型错误丢弃并计数；越界文本截断；重复 key 后者覆盖前者。文件中「声称有记录但全部无效」判定为 `corrupt`，避免静默变成空数据。
 - **完整性**：重算 SHA-256 与 `integrity.digest` 比较：一致 = `verified`；旧文件无摘要 = `missing`；不一致 = 仍按通过字段校验的记录恢复并明确提示「可能被外部修改或部分损坏」。
 - **localStorage**：zustand v1 → v2 通过 `migrate` 迁移；损坏 JSON 由存储适配器保留原文到 `xingji.atlas.v1.corrupt` 并返回空状态，启动不崩溃。
