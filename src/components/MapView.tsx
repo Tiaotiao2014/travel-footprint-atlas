@@ -1323,6 +1323,24 @@ export default function MapView() {
 
       <div className="map-controls">
         <div className="ctl-group" role="group" aria-label={t('视图范围')}>
+          <button
+            type="button"
+            className="ctl"
+            disabled={ctxKeys.length === 0}
+            onClick={() => {
+              const parent = ctxKeys.slice(0, -1);
+              // 中国省 / 市 / 县等上下文不显式包含 c:CHN，退到省级根时返回中国视图而非世界
+              if (parent.length === 0 && ctxKeys.length > 0 && /^[pmasvx]:/.test(ctxKeys[0] ?? '')) {
+                navigate([CHINA], CHINA);
+                return;
+              }
+              navigate(parent, parent[parent.length - 1] ?? null);
+            }}
+            title={t('返回上一级')}
+            aria-label={t('返回上一级')}
+          >
+            ← {t('上一级')}
+          </button>
           <button type="button" className={'ctl' + (isWorld ? ' is-active' : '')} onClick={() => navigate([], null)} title={t('回到全球视图')}>
             {t('世界')}
           </button>

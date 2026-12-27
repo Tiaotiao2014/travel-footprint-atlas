@@ -488,4 +488,6 @@ export const EN: Record<string, string> = {
   "南美洲": "South America",
   "大洋洲": "Oceania",
   "南极洲": "Antarctica",
+  "返回上一级": "Back to parent level",
+  "上一级": "Up",
 };
