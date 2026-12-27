@@ -64,6 +64,8 @@ npm install
 npm run dev        # http://127.0.0.1:5173
 ```
 
+Windows 用户也可以直接双击项目根目录的 `start.bat`：脚本会检查 Node.js / 依赖（首次自动 `npm install`），启动本地服务并自动打开浏览器；关闭窗口或按 `Ctrl+C` 停止。
+
 仓库已包含构建好的静态数据（`public/data`，约 72 MB），克隆后可直接运行，无需先跑数据管线。
 
 ```bash
