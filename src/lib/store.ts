@@ -286,6 +286,8 @@ interface UIState {
   xqDialog: XqDialogState | null;
   settingsOpen: boolean;
   persistenceOpen: boolean;
+  guideOpen: boolean;
+  tourOpen: boolean;
   navigate(ctxKeys: string[], selectedKey?: string | null): void;
   select(key: string | null): void;
   setTab(tab: Tab): void;
@@ -297,6 +299,10 @@ interface UIState {
   closeSettings(): void;
   openPersistence(): void;
   closePersistence(): void;
+  openGuide(): void;
+  closeGuide(): void;
+  openTour(): void;
+  closeTour(): void;
 }
 
 let toastSeq = 0;
@@ -309,6 +315,8 @@ export const useUI = create<UIState>()((set) => ({
   xqDialog: null,
   settingsOpen: false,
   persistenceOpen: false,
+  guideOpen: false,
+  tourOpen: false,
   navigate(ctxKeys, selectedKey = ctxKeys[ctxKeys.length - 1] ?? null) {
     // 任何层级跳转都回到「探索」页，保证侧栏与地图上下文一致
     set({ ctxKeys, selectedKey, tab: 'explore' });
@@ -343,6 +351,18 @@ export const useUI = create<UIState>()((set) => ({
   },
   closePersistence() {
     set({ persistenceOpen: false });
+  },
+  openGuide() {
+    set({ guideOpen: true });
+  },
+  closeGuide() {
+    set({ guideOpen: false });
+  },
+  openTour() {
+    set({ tourOpen: true });
+  },
+  closeTour() {
+    set({ tourOpen: false });
   },
 }));
 

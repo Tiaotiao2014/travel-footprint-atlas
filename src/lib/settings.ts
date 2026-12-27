@@ -15,6 +15,8 @@ export type HomeView = 'world' | 'china';
 export interface Settings {
   /** 界面语言：默认简体中文，缺少译文时回退中文 */
   language: Language;
+  /** 是否已完成 / 跳过首次新手导览 */
+  tourSeen: boolean;
   /** 底图样式 */
   basemap: BasemapId;
   /** 启动时进入的视图（下次打开生效） */
@@ -37,6 +39,7 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   language: 'zh',
+  tourSeen: false,
   basemap: 'positron',
   homeView: 'world',
   sealAnimation: true,
@@ -77,6 +80,7 @@ function sanitizeSettings(raw: unknown): Settings {
   const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   return {
     language: r.language === 'en' || r.language === 'zh' ? r.language : DEFAULT_SETTINGS.language,
+    tourSeen: typeof r.tourSeen === 'boolean' ? r.tourSeen : DEFAULT_SETTINGS.tourSeen,
     basemap: BASEMAP_IDS.includes(r.basemap as BasemapId) ? (r.basemap as BasemapId) : DEFAULT_SETTINGS.basemap,
     homeView: r.homeView === 'china' || r.homeView === 'world' ? r.homeView : DEFAULT_SETTINGS.homeView,
     sealAnimation: typeof r.sealAnimation === 'boolean' ? r.sealAnimation : DEFAULT_SETTINGS.sealAnimation,
@@ -111,10 +115,10 @@ export const useSettings = create<SettingsState>()(
     }),
     {
       name: 'xingji.settings.v1',
-      version: 3,
+      version: 4,
       storage: createSafeJSONStorage<SettingsState>() as never,
       partialize: (s) => ({ settings: s.settings }),
-      // v1 → v2 → v3：v3 增 language（缺失回落 zh）；旧 interval 字段由 sanitize 丢弃；其余偏好原样保留
+      // v1 → v2 → v3 → v4：v3 增 language（缺失回落 zh），v4 增 tourSeen（首次导览标记）；旧 interval 字段由 sanitize 丢弃
       migrate: (persisted) => persisted as { settings: Settings },
       merge: (persisted, current) => ({
         ...current,

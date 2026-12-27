@@ -4797,3 +4797,188 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   background: #b08f63;
   border: 0;
 }
+
+/* ==========================================================================
+   新手导览 & 使用说明
+   ========================================================================== */
+.st-help-list {
+  margin: 9px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  font-size: 11.5px;
+  line-height: 1.62;
+  color: var(--ink-2);
+}
+
+.st-help-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.st-help-actions .btn {
+  min-height: 30px;
+  padding: 0 11px;
+  font-size: 12px;
+}
+
+.guide-dialog {
+  width: min(700px, 100%);
+}
+
+.guide-body {
+  display: grid;
+  gap: 13px;
+}
+
+.guide-section h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 5px;
+  font-family: var(--serif);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+}
+
+.guide-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 19px;
+  height: 19px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--seal);
+  color: #fff8ec;
+  font-family: var(--latin);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.guide-section ul {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--ink-2);
+}
+
+.tour-root {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  pointer-events: none;
+}
+
+.tour-dim {
+  position: fixed;
+  inset: 0;
+  background: rgba(24, 17, 8, 0.55);
+  backdrop-filter: blur(1px);
+}
+
+.tour-spot {
+  position: fixed;
+  border: 2px solid #e8c98b;
+  border-radius: 4px;
+  box-shadow:
+    0 0 0 9999px rgba(24, 17, 8, 0.55),
+    0 0 0 4px rgba(232, 201, 139, 0.25);
+  transition:
+    top 0.18s ease,
+    left 0.18s ease,
+    width 0.18s ease,
+    height 0.18s ease;
+}
+
+.tour-card {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  width: min(460px, calc(100vw - 28px));
+  padding: 16px 18px 14px;
+  background:
+    radial-gradient(120% 80% at 0% 0%, rgba(255, 252, 244, 0.96), transparent 65%),
+    var(--paper-hi, #fbf6e9);
+  border: 1px solid var(--line-strong, #b9a888);
+  border-top: 3px solid var(--seal, #c0392a);
+  border-radius: 3px;
+  box-shadow: 0 22px 60px rgba(20, 12, 4, 0.4);
+  pointer-events: auto;
+}
+
+.tour-card .eyebrow {
+  margin: 0;
+}
+
+.tour-card h3 {
+  margin: 5px 0 6px;
+  font-family: var(--serif);
+  font-size: 18px;
+  letter-spacing: 0.04em;
+  color: var(--ink, #2b241a);
+}
+
+.tour-card p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--ink-2, #4d4436);
+}
+
+.tour-progress {
+  display: flex;
+  gap: 5px;
+  margin-top: 11px;
+}
+
+.tour-progress i {
+  width: 16px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(33, 29, 23, 0.14);
+  transition: background 0.15s ease;
+}
+
+.tour-progress i.is-done {
+  background: var(--gold, #8f6f36);
+}
+
+.tour-progress i.is-on {
+  background: var(--seal, #c0392a);
+}
+
+.tour-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 13px;
+}
+
+.tour-actions-gap {
+  flex: 1;
+}
+
+.tour-actions .btn {
+  min-height: 30px;
+  padding: 0 11px;
+  font-size: 12px;
+}
+
+.guide-overlay {
+  z-index: 75;
+  animation: none;
+  opacity: 1;
+}
+
+.guide-overlay .xq-dialog {
+  animation: none;
+}

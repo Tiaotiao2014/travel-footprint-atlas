@@ -155,11 +155,31 @@ interface RegionIntro {
 - **拾取与选中**：地图点击优先逐层查询 `village-bounds-fill` → `town-bounds-fill` → 主图层（区县填充），命中后写入 `selectedKey`，卡片展示村 / 乡名称、路径、盖章与日期备注；全部继承既有三态盖章、上卷统计与年份备注逻辑。
 - **界面文案**：探索页底部说明同步改为「已内置边界包的区县（当前为杭州市域）叠加乡镇界 / 村界；其余区县仅定位到区县一层」；乡镇 / 村详情 hint 更新为「边界按区县叠加」。
 
+### 3.3.2 新手导览与使用说明
+
+- **首次导览**：`settings.tourSeen`（默认 false，v4 新增）为 false 且 boot 就绪后，`App` 自动打开 `OnboardingTour`；按目标元素 `getBoundingClientRect()` 绘制聚光高亮与固定底部卡片，共 9 步（欢迎 → 搜索 → 统计 → 探索列表 → 页签 → 地图控件 → 图例 → 页脚 → 完成）。支持跳过 / 上一步 / 下一步 / 方向键 / Esc；跳过或完成写入 `tourSeen=true`，之后仅可从设置手动重开。
+- **使用说明**：`SettingsDialog` 新增「使用说明」区块（简介摘要 + 打开使用说明 + 重新查看新手导览）；`GuideDialog` 展示 7 节完整文档（快速开始、搜索与导航、盖章足迹统计、地图与图层、设置、数据保存与备份、常见问题），中英文词表完整接入 i18n。
+
+### 3.3.2 新手导览与使用说明
+
+- **首次导览**：`settings.tourSeen`（默认 false，v4 新增）为 false 且 boot 就绪后，`App` 自动打开 `OnboardingTour`；按目标元素 `getBoundingClientRect()` 绘制聚光高亮与固定底部卡片，共 9 步（欢迎 → 搜索 → 统计 → 探索列表 → 页签 → 地图控件 → 图例 → 页脚 → 完成）。支持跳过 / 上一步 / 下一步 / 方向键 / Esc；跳过或完成写入 `tourSeen=true`，之后仅可从设置手动重开。
+- **使用说明**：`SettingsDialog` 新增「使用说明」区块（简介摘要 + 打开使用说明 + 重新查看新手导览）；`GuideDialog` 展示 7 节完整文档（快速开始、搜索与导航、盖章足迹统计、地图与图层、设置、数据保存与备份、常见问题），中英文词表完整接入 i18n。
+
 ### 3.3.1 界面语言（i18n）
 
 - **设置项**：`settings.language: 'zh' | 'en'`（默认 `zh`，随 `xingji.settings.v1` 持久化；版本 v3，旧存档缺字段回落 `zh`）。设置页首段「界面语言 / Language」单选，切换只更新设置状态、不卸载页面或弹窗，因此上下文、选中项、输入内容保持不变。
 - **机制**：`src/lib/i18n.ts` 提供 `translate(lang, zh, vars)` / `t()` / `useT()` / `useLang()` / `localizeName()` / `localeTag()`；英文词表 `src/lib/locales/en.ts` 以简体中文源文案为 key，缺 key 直接返回中文源文案（默认语言回退）。组件通过 `useT()` 订阅语言设置，切换后同步重渲染全部文案、按钮、提示、列表、aria/title 与日期/数字格式。
 - **名称与地图**：国家名称使用 `world/countries.json` 的 `zh/en`；境外一级用 `n/e`；聚落 / 湖泊 / 国家标注用 `n/e`（缺 `e` 回退 `zh`）；`MapView` 在 `language` 变化或底图重载时更新标注层 `text-field` 表达式（英文 `coalesce(get e, get n)`，中文 `get n`），不重建地图。中文省 / 市 / 县 / 乡镇 / 村与 POI 名称为数据内容，缺少英文译文时按默认中文回退；地域介绍正文由 `public/data/intros.en.json`（104 条全量英文译文）按当前语言选取，缺失条目或字段逐个回退中文 `intros.json`。
+
+### 3.3.2 新手导览与使用说明
+
+- **首次导览**：`settings.tourSeen`（默认 false，v4 新增）为 false 且 boot 就绪后，`App` 自动打开 `OnboardingTour`；按目标元素 `getBoundingClientRect()` 绘制聚光高亮与固定底部卡片，共 9 步（欢迎 → 搜索 → 统计 → 探索列表 → 页签 → 地图控件 → 图例 → 页脚 → 完成）。支持跳过 / 上一步 / 下一步 / 方向键 / Esc；跳过或完成写入 `tourSeen=true`，之后仅可从设置手动重开。
+- **使用说明**：`SettingsDialog` 新增「使用说明」区块（简介摘要 + 打开使用说明 + 重新查看新手导览）；`GuideDialog` 展示 7 节完整文档（快速开始、搜索与导航、盖章足迹统计、地图与图层、设置、数据保存与备份、常见问题），中英文词表完整接入 i18n。
+
+### 3.3.2 新手导览与使用说明
+
+- **首次导览**：`settings.tourSeen`（默认 false，v4 新增）为 false 且 boot 就绪后，`App` 自动打开 `OnboardingTour`；按目标元素 `getBoundingClientRect()` 绘制聚光高亮与固定底部卡片，共 9 步（欢迎 → 搜索 → 统计 → 探索列表 → 页签 → 地图控件 → 图例 → 页脚 → 完成）。支持跳过 / 上一步 / 下一步 / 方向键 / Esc；跳过或完成写入 `tourSeen=true`，之后仅可从设置手动重开。
+- **使用说明**：`SettingsDialog` 新增「使用说明」区块（简介摘要 + 打开使用说明 + 重新查看新手导览）；`GuideDialog` 展示 7 节完整文档（快速开始、搜索与导航、盖章足迹统计、地图与图层、设置、数据保存与备份、常见问题），中英文词表完整接入 i18n。
 
 ### 3.3.1 界面语言（i18n）
 

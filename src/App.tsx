@@ -6,6 +6,9 @@ import SealToast from './components/SealToast';
 import Sidebar from './components/Sidebar';
 import SettingsDialog from './components/SettingsDialog';
 import XiaoquDialog from './components/XiaoquDialog';
+import OnboardingTour from './components/OnboardingTour';
+import GuideDialog from './components/GuideDialog';
+import { useSettings } from './lib/settings';
 import { CHINA } from './lib/keys';
 import { getSettings } from './lib/settings';
 import { useT } from './lib/i18n';
@@ -16,6 +19,7 @@ export default function App() {
   const t = useT();
   const ready = useBootStore((s) => s.ready);
   const error = useBootStore((s) => s.error);
+  const tourSeen = useSettings((s) => s.settings.tourSeen);
 
   const homeAppliedRef = useRef(false);
 
@@ -23,6 +27,12 @@ export default function App() {
     void boot();
     void initPersistence();
   }, []);
+
+  // 首次打开自动开始新手导览（仅一次；跳过或完成后写入设置）
+  useEffect(() => {
+    if (!ready || tourSeen || useUI.getState().tourOpen) return;
+    useUI.getState().openTour();
+  }, [ready, tourSeen]);
 
   // 启动视图偏好：仅在本次打开后首次就绪时应用一次
   useEffect(() => {
@@ -34,7 +44,7 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (useUI.getState().xqDialog || useUI.getState().settingsOpen || useUI.getState().persistenceOpen) return; // 弹窗自行处理 Esc
+      if (useUI.getState().xqDialog || useUI.getState().settingsOpen || useUI.getState().persistenceOpen || useUI.getState().guideOpen || useUI.getState().tourOpen) return; // 弹窗自行处理 Esc
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
       useUI.getState().select(null);
@@ -88,6 +98,8 @@ export default function App() {
         <XiaoquDialog />
         <SettingsDialog />
         <PersistenceDialog />
+        <GuideDialog />
+        <OnboardingTour />
       </main>
     </div>
   );

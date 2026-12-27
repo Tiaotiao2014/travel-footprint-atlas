@@ -69,6 +69,8 @@ export default function SettingsDialog() {
   const open = useUI((s) => s.settingsOpen);
   const close = useUI((s) => s.closeSettings);
   const showToast = useUI((s) => s.showToast);
+  const openGuide = useUI((s) => s.openGuide);
+  const openTour = useUI((s) => s.openTour);
   const settings = useSettings((s) => s.settings);
   const setSetting = useSettings((s) => s.setSetting);
   const resetSettings = useSettings((s) => s.resetSettings);
@@ -422,6 +424,26 @@ export default function SettingsDialog() {
                 {t('删除离线包')}
               </button>
             </div>
+          </div>
+        </section>
+
+        <section className="st-section" aria-labelledby="st-help-title">
+          <div className="st-head">
+            <h3 id="st-help-title">{t('使用说明')}</h3>
+            <p>{t('从探索盖章、搜索、地图操作到设置与数据备份的完整使用文档；首次打开会自动显示新手导览，也可在这里重看。')}</p>
+          </div>
+          <ul className="st-help-list">
+            <li>{t('探索与盖章：按层级浏览，点圆圈盖章；足迹页补日期 / 备注，下级足迹自动点亮上级。')}</li>
+            <li>{t('地图：世界 / 中国切换、返回上一级、搜索、指北针、缩放、图层与图例；设置里可换底图、语言与离线底图。')}</li>
+            <li>{t('数据：绑定本地数据文件夹自动保存；设置 → 数据导入 / 导出可备份或恢复 JSON。')}</li>
+          </ul>
+          <div className="st-help-actions">
+            <button type="button" className="btn primary" onClick={openGuide}>
+              {t('打开使用说明')}
+            </button>
+            <button type="button" className="btn" onClick={openTour}>
+              {t('重新查看新手导览')}
+            </button>
           </div>
         </section>
 
